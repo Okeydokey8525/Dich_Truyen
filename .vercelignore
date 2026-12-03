@@ -1,0 +1,10 @@
+.venv-rapidocr/
+
+# Local detector experiments; GG Lens runs in the browser.
+public/models/
+
+# Local development/build output.
+.next/
+node_modules/
+coverage/
+*.log
