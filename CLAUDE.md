@@ -1,1 +1,70 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
 @AGENTS.md
+
+## What this is
+
+Readora: a Next.js 16 (App Router, React 19, Tailwind 4, TypeScript strict) web app for reading and machine-translating manga (mainly JA/EN → VI). Users browse MangaDex / Rawkuma titles or upload their own pages; the app runs OCR on speech bubbles, translates the text, and paints the translation back onto a canvas. UI text and many code comments are in Vietnamese.
+
+## Commands
+
+```bash
+npm run dev     # scripts/dev.mjs → `next dev -p 3000` (wrapper exists so more child processes can be added)
+npm run build   # next build
+npm run lint    # eslint (flat config: next core-web-vitals + typescript)
+npx tsc --noEmit  # type check (no script for it)
+```
+
+There is no test suite. Verify changes by running the dev server and exercising the page/route.
+
+Optional local RapidOCR backend (`/api/rapid-ocr`): needs a Python venv at `.venv-rapidocr/` (gitignored) with `rapidocr_onnxruntime` and `opencv-python`; the route shells out to `scripts/benchmark-rapidocr.py` with that venv's python.
+
+## Collaboration and workflow
+
+Shared repo `totorochibinvtt-prog/vps` (owner: Thành). Work happens per milestone on a branch → PR → Vercel preview → Thành merges; never push to `main` directly. The milestone plan and measurements live in `docs/KE_HOACH.md` and `docs/NHAT_KY.md` (Vietnamese); update them when a milestone changes. AI/model experiments live outside the repo in `C:\LeDucLuong\readora-lab\`.
+
+`npm install` is run with `PUPPETEER_SKIP_DOWNLOAD=true` (local Puppeteer uses the installed Chrome/Edge). npm may report blocked install scripts (sharp, canvas, esbuild…); `next dev` works without them.
+
+## ONNX models
+
+The app loads `/models/comic-text-detector.onnx` (90 MB) and `/models/manga_panel_detector_fp32_1024.onnx` from `public/models/`, which is gitignored and `.vercelignore`d. Copies exist in the old build output `.open-next/assets/models/`. Production (readora.ddns.net) returns 404 for them, so production relies on Google Lens only; don't assume the detector runs there.
+
+## Architecture
+
+**Most logic is client-side.** `app/page.tsx` (~1.5k lines, `'use client'`) is both the home page and the reader (`?reader=1&url=…&chapter=…&prevId=…&nextId=…`). Its state machine lives in the hook `components/useMangaTranslator.ts` (~3.7k lines): image list, selection regions, OCR, translation overlays, canvas rendering, export. Rendering is on `<canvas>` via `components/PreviewCanvas.tsx`; overlay/region shapes are in `components/types.ts`. `pipeline.md` sketches the OCR flow (select region → several image variants → multiple OCR attempts → clean + score → pick best → translate → render).
+
+**OCR engines (selected in the hook):**
+- Google Lens via `@rxliuli/chrome-lens-ocr` (browser).
+- Tesseract.js (browser; `eng.traineddata` at repo root).
+- ONNX models run with `onnxruntime-web` (WASM) from `public/models/` (gitignored, must be supplied locally): `comic-text-detector.onnx` for bubble detection, a manga panel detector.
+- `/api/rapid-ocr` (server, Python RapidOCR) and `/api/ocr-extract` (server, uses `components/ocrUtils`).
+
+The `next.config.ts` COOP/COEP headers (`same-origin` / `credentialless`) are required for WASM threads used by onnxruntime; don't remove them.
+
+**Translation providers:**
+- Server: `/api/translate-text` (streams results; accepts provider results `google-translate-api-x`, `google-translate-web`, `dictionary-minhqnd`) and `/api/auto-translate`. They use `lib/googleTranslate.ts` (`google-translate-api-x` with fallback), `lib/googleTranslateWeb.ts` (Puppeteer-scraped Google Translate), `lib/dictionary.ts` (term lookup + Vietnamese term verification), and `lib/translationMemory.ts` (JSON cache at `data/translation-memory.json`, keyed by `[source, target, NFKC-normalized text]`, writes serialized through a queue).
+- Client: `components/client*Translate*.ts` — Google from browser, Chrome built-in Translator API, and `@huggingface/transformers` pipelines (Hachimi, EnViT5) running in the browser.
+
+**Manga sources:**
+- `/api/mangadex` — MangaDex API proxy (search, categories, manga detail, chapter feed); cover URLs are rewritten to go through `/api/image-proxy`.
+- `/api/rawkuma` — HTML scraping of rawkuma.net, falls back to MangaDex search.
+- `/api/image-proxy` — host-allowlisted image proxy (`uploads.mangadex.org`, rawkuma CDNs). Add a host here when adding a source.
+- `/api/fetch-manga` (and `/api/fetch-text`) — resolve chapter page images: MangaDex at-home API first, otherwise headless Chrome (`lib/launchBrowser.ts`), `maxDuration = 300`.
+
+`lib/launchBrowser.ts`: on Vercel (`process.env.VERCEL`) uses `puppeteer-core` + `@sparticuz/chromium` (bin traced into those two routes via `outputFileTracingIncludes`); locally uses `puppeteer` with `PUPPETEER_EXECUTABLE_PATH` or an installed Chrome/Edge on Windows.
+
+**Other pages:** `app/manga/[id]`, `app/titles/[category]`, `app/search`, `app/sources`, `app/support` (donations via `/api/payos/create-link`, PayOS), `about`, `privacy`, `robots.ts`, `sitemap.ts`. Shared header: `components/ReadoraHeaderWithSources`. Client analytics: `lib/analytics.ts` (`trackEvent`) + `components/AnalyticsTracker`; per-job request headers from `lib/clientRequestIdentity.ts`.
+
+Path alias: `@/*` → repo root.
+
+## Environment variables
+
+`PAYOS_CLIENT_ID`, `PAYOS_API_KEY`, `PAYOS_CHECKSUM_KEY` (support/donation route), `NEXT_PUBLIC_SITE_URL`, `PUPPETEER_EXECUTABLE_PATH` (optional), `VERCEL` (set by the platform). `.env*` files are gitignored.
+
+## Deployment
+
+Two targets are configured:
+- **Vercel** — primary assumption in code (`VERCEL` branch in `launchBrowser`, `.vercelignore`).
+- **Cloudflare Workers via OpenNext** — `open-next.config.ts`, `wrangler.jsonc` (worker name `fe`, `nodejs_compat`). Build output `.open-next/` is gitignored (regenerated by the OpenNext build). Puppeteer, the Python RapidOCR route and the filesystem translation memory will not work on Workers.

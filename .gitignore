@@ -6,3 +6,19 @@ node_modules
 
 .vercel
 .env*
+
+# Build output (tạo lại khi build, không commit)
+.open-next/
+tsconfig.tsbuildinfo
+
+# Model ONNX đặt local (nặng, không đưa lên git; xem docs/KE_HOACH.md)
+public/models/
+
+# Đồ thị graphify (sinh tự động)
+graphify-out/
+
+# Python venv cho RapidOCR
+.venv-rapidocr/
+
+# Cấu hình Claude Code trên máy (không commit)
+.claude/
