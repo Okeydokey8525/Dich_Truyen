@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { googleTranslate, normalizeLanguage, translateGoogleWeb } from "@/lib/googleTranslate";
 import { getDictionaryContext, verifyVietnameseTerms, type DictionaryContext } from "@/lib/dictionary";
-import { findTranslation, rememberTranslation } from "@/lib/translationMemory";
+import { findTranslation, findTranslations, rememberTranslation, rememberTranslations } from "@/lib/translationMemory";
 
 export const runtime = "nodejs";
 
@@ -52,37 +52,48 @@ const splitIntoChunks = (text: string) => {
 // Một từ đơn (không khoảng trắng, không dấu câu) mới có thể khớp nguyên văn một mục từ điển.
 const isSingleTerm = (text: string) => /^[\p{L}'’-]{1,30}$/u.test(text.trim());
 
-// Dịch chữ trong ảnh: mỗi bóng thoại là một request, trang đọc gửi 3 bóng cùng lúc.
+// Dịch một câu trong ảnh khi bộ nhớ dịch chưa có (không đọc/ghi bộ nhớ ở đây).
 // Gọi HTTP (google-translate-api-x) trước: ~0,2–0,5 s và chạy song song được.
 // Chrome ẩn (~2,5 s/câu, xếp hàng chung) chỉ dùng khi cách HTTP lỗi hoặc bị Google chặn tạm (429).
 // Bỏ tra từ điển cho câu dài vì trang đọc không dùng kết quả đó, chỉ làm chậm thêm.
+const translateImageFresh = async (text: string, source: string, target: string) => {
+  const exactLookup = target === "vi" && source !== "auto" && isSingleTerm(text)
+    ? getDictionaryContext(text, source).then((dictionary) => {
+        const entry = dictionary.terms.find((item) =>
+          item.source.normalize("NFKC").toLocaleLowerCase() === text.trim().normalize("NFKC").toLocaleLowerCase());
+        return entry?.translations[0] || entry?.meanings[0]?.definition;
+      }).catch(() => undefined)
+    : Promise.resolve(undefined);
+
+  // translateGoogleWeb tự ghi vào bộ nhớ dịch; nhánh api-x do nơi gọi ghi.
+  const translated = googleTranslate(text, source, target)
+    .then((translatedText) => ({ text: translatedText, provider: "google-translate-api-x" as const }))
+    .catch((error) => {
+      console.warn("[translate-text] api-x lỗi, chuyển sang Chrome ẩn:", error instanceof Error ? error.message : error);
+      return translateGoogleWeb(text, source, target);
+    });
+
+  const [dictionaryText, result] = await Promise.all([exactLookup, translated]);
+  if (dictionaryText) return { text: dictionaryText, provider: "dictionary-minhqnd" as const };
+  return result;
+};
+
+const imageFailure = (text: string) => ({
+  text,
+  provider: "original" as const,
+  error: "Google Translate không trả về bản dịch.",
+  dictionary: EMPTY_DICTIONARY,
+  verifiedVietnameseTerms: 0,
+});
+
+// Dịch chữ trong ảnh, từng câu (đường cũ, vẫn dùng khi dịch lại một vùng).
 const translateImageChunk = async (text: string, source: string, target: string) => {
   try {
     const remembered = await findTranslation(text, normalizeLanguage(source), normalizeLanguage(target));
     if (remembered) {
       return { text: remembered, provider: "translation-memory" as const, dictionary: EMPTY_DICTIONARY, verifiedVietnameseTerms: 0 };
     }
-
-    const exactLookup = target === "vi" && source !== "auto" && isSingleTerm(text)
-      ? getDictionaryContext(text, source).then((dictionary) => {
-          const entry = dictionary.terms.find((item) =>
-            item.source.normalize("NFKC").toLocaleLowerCase() === text.trim().normalize("NFKC").toLocaleLowerCase());
-          return entry?.translations[0] || entry?.meanings[0]?.definition;
-        }).catch(() => undefined)
-      : Promise.resolve(undefined);
-
-    // translateGoogleWeb tự ghi vào bộ nhớ dịch; nhánh api-x được ghi bên dưới.
-    const translated = googleTranslate(text, source, target)
-      .then((translatedText) => ({ text: translatedText, provider: "google-translate-api-x" as const }))
-      .catch((error) => {
-        console.warn("[translate-text] api-x lỗi, chuyển sang Chrome ẩn:", error instanceof Error ? error.message : error);
-        return translateGoogleWeb(text, source, target);
-      });
-
-    const [dictionaryText, result] = await Promise.all([exactLookup, translated]);
-    if (dictionaryText) {
-      return { text: dictionaryText, provider: "dictionary-minhqnd" as const, dictionary: EMPTY_DICTIONARY, verifiedVietnameseTerms: 0 };
-    }
+    const result = await translateImageFresh(text, source, target);
     if (result.provider === "google-translate-api-x") {
       await rememberTranslation({
         text,
@@ -95,14 +106,43 @@ const translateImageChunk = async (text: string, source: string, target: string)
     return { ...result, dictionary: EMPTY_DICTIONARY, verifiedVietnameseTerms: 0 };
   } catch (error) {
     console.warn("Image translation unavailable; keeping original chunk", error);
-    return {
-      text,
-      provider: "original" as const,
-      error: "Google Translate không trả về bản dịch.",
-      dictionary: EMPTY_DICTIONARY,
-      verifiedVietnameseTerms: 0,
-    };
+    return imageFailure(text);
   }
+};
+
+const MAX_BATCH_TEXTS = 60;
+const MAX_BATCH_TEXT_LENGTH = 1000;
+const BATCH_CONCURRENCY = 4;
+
+// Dịch cả trang trong một request (đợt 4): tra bộ nhớ cho mọi câu bằng một lệnh,
+// dịch các câu còn thiếu song song (tối đa 4 câu cùng lúc), rồi ghi bộ nhớ một lần.
+const translateImageBatch = async (texts: string[], source: string, target: string) => {
+  const memorySource = normalizeLanguage(source);
+  const memoryTarget = normalizeLanguage(target);
+  const remembered = await findTranslations(texts, memorySource, memoryTarget);
+  const results: Array<{ text: string; provider: string } | { error: string; provider: string }> = texts.map((_, index) =>
+    remembered[index]
+      ? { text: remembered[index] as string, provider: "translation-memory" }
+      : { error: "pending", provider: "original" });
+
+  const missing = texts.map((text, index) => ({ text, index })).filter(({ index }) => !remembered[index]);
+  const toRemember: Parameters<typeof rememberTranslations>[0] = [];
+  for (let start = 0; start < missing.length; start += BATCH_CONCURRENCY) {
+    await Promise.all(missing.slice(start, start + BATCH_CONCURRENCY).map(async ({ text, index }) => {
+      try {
+        const result = await translateImageFresh(text, source, target);
+        results[index] = result;
+        if (result.provider === "google-translate-api-x") {
+          toRemember.push({ text, translatedText: result.text, source: memorySource, target: memoryTarget, provider: result.provider });
+        }
+      } catch (error) {
+        console.warn("[translate-text] không dịch được câu trong lô:", error instanceof Error ? error.message : error);
+        results[index] = { error: "Google Translate không trả về bản dịch.", provider: "original" };
+      }
+    }));
+  }
+  await rememberTranslations(toRemember);
+  return results;
 };
 
 const translateChunk = async (
@@ -153,9 +193,20 @@ export async function POST(request: NextRequest) {
   try {
     const sessionId = request.headers.get("x-readora-session-id") || "unknown-session";
     const requestJobId = request.headers.get("x-readora-job-id") || "unknown-job";
-    const { text, source = "auto", target = "vi", imageTranslation = false, jobId } = await request.json();
+    const { text, texts, source = "auto", target = "vi", imageTranslation = false, jobId } = await request.json();
     const jobIdForLog = typeof jobId === "string" && jobId ? jobId : requestJobId;
-    console.info("[translate-text] request", { sessionId, jobId: jobIdForLog });
+    console.info("[translate-text] request", { sessionId, jobId: jobIdForLog, batch: Array.isArray(texts) ? texts.length : undefined });
+
+    // Dịch cả trang một lần (trang đọc): { texts: [...], imageTranslation: true } → { results: [...] }.
+    if (Array.isArray(texts)) {
+      const valid = texts.length > 0 && texts.length <= MAX_BATCH_TEXTS && imageTranslation === true &&
+        texts.every((item) => typeof item === "string" && item.trim() && item.length <= MAX_BATCH_TEXT_LENGTH);
+      if (!valid) {
+        return NextResponse.json({ error: "Danh sách câu dịch không hợp lệ" }, { status: 400 });
+      }
+      const results = await translateImageBatch(texts as string[], String(source), String(target));
+      return NextResponse.json({ results }, { headers: { "Cache-Control": "no-store" } });
+    }
 
     if (typeof text !== "string" || !text.trim()) {
       return NextResponse.json(

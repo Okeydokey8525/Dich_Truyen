@@ -51,6 +51,62 @@ import { LensCore } from '@rxliuli/chrome-lens-ocr/core';
 
 const MIN_SELECTION_SIZE = 48;
 
+// Mã ngôn ngữ OCR (Tesseract) → mã Google Dịch; mã khác (vd. "he" từ Lens) gửi "auto".
+const SOURCE_LANGUAGE_MAP: Record<string, string> = {
+  eng: "en",
+  jpn: "ja",
+  kor: "ko",
+  chi_sim: "zh-CN",
+  spa: "es",
+  fra: "fr",
+  deu: "de",
+  ita: "it",
+  por: "pt",
+  rus: "ru",
+  vi: "vi",
+  manga_vert: "ja",
+};
+
+// Dịch tất cả câu của một trang trong một request (đợt 4) thay vì mỗi bóng thoại một request.
+// Trả hàm tra bản dịch; câu lỗi/thiếu thì nơi gọi tự dịch lại từng câu như cũ.
+const prefetchPageTranslations = async (
+  items: Array<{ text: string; source?: string }>,
+  target: string,
+  headers: Record<string, string>,
+) => {
+  const toServerSource = (source?: string) => (source ? (SOURCE_LANGUAGE_MAP[source] ?? "auto") : "auto");
+  const translated = new Map<string, string>();
+  const groups = new Map<string, string[]>();
+  for (const { text, source } of items) {
+    // Đoạn dài/nhiều đoạn được server chia nhỏ ở đường dịch từng câu, giữ nguyên cho đường đó.
+    if (text.length > 1000 || /\n{2,}/.test(text)) continue;
+    const key = toServerSource(source);
+    const list = groups.get(key) ?? [];
+    if (!list.includes(text)) list.push(text);
+    groups.set(key, list);
+  }
+  await Promise.all([...groups].map(async ([source, texts]) => {
+    for (let start = 0; start < texts.length; start += 60) {
+      const slice = texts.slice(start, start + 60);
+      try {
+        const response = await fetch("/api/translate-text", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...headers },
+          body: JSON.stringify({ texts: slice, source, target, imageTranslation: true }),
+        });
+        if (!response.ok) continue;
+        const data = (await response.json()) as { results?: Array<{ text?: string; error?: string }> };
+        data.results?.forEach((result, index) => {
+          if (result?.text && !result.error) translated.set(`${source}\n${slice[index]}`, result.text.replace(/\s+$/g, ""));
+        });
+      } catch (error) {
+        console.warn("[GG Lens translation] dịch cả trang lỗi, chuyển sang dịch từng câu:", error);
+      }
+    }
+  }));
+  return (text: string, source?: string) => translated.get(`${toServerSource(source)}\n${text}`);
+};
+
 // onnxruntime-web và @huggingface/transformers rất nặng: chỉ nạp khi thật sự dùng tới
 // (dò ô chữ bằng ONNX, hoặc dịch bằng Hachimi), không nạp sẵn khi mở trang đọc.
 const detectComicText: typeof import("@/components/comicTextDetector").detectComicText = async (...args) =>
@@ -375,20 +431,7 @@ export default function useMangaTranslator() {
       (sourceCode === "auto" || sourceCode === "zh" || sourceCode === "zh-CN" || sourceCode === "chi_sim") &&
       (target === "vi" || target === "vie");
 
-    const sourceMap: Record<string, string> = {
-      eng: "en",
-      jpn: "ja",
-      kor: "ko",
-      chi_sim: "zh-CN",
-      spa: "es",
-      fra: "fr",
-      deu: "de",
-      ita: "it",
-      por: "pt",
-      rus: "ru",
-      vi: "vi",
-      manga_vert: "ja",
-    };
+    const sourceMap = SOURCE_LANGUAGE_MAP;
 
     const tryHachimiFallback = async () => {
       if (!canUseHachimi) return null;
@@ -2916,6 +2959,13 @@ export default function useMangaTranslator() {
     const translationAudit: Array<Record<string, unknown>> = [];
     try {
       setIsProcessing(true);
+      setOcrText(`Đang dịch ${segments.length} vùng chữ...`);
+      const lookupPrefetched = await prefetchPageTranslations(
+        segments.map((segment) => ({ text: segment.text, source: segment.sourceLanguage || sourceLanguage })),
+        targetLanguage,
+        getReadoraRequestHeaders(createReadoraJobId()),
+      );
+      if (isCancelled()) return;
       const translationConcurrency = 3;
       for (let batchStart = 0; batchStart < segments.length; batchStart += translationConcurrency) {
         if (isCancelled()) return;
@@ -2938,7 +2988,7 @@ export default function useMangaTranslator() {
         );
 
         try {
-          const translatedText = await translateText(
+          const translatedText = lookupPrefetched(segment.text, sourceLanguageForSegment) ?? await translateText(
             segment.text,
             targetLanguage,
             sourceLanguageForSegment,
