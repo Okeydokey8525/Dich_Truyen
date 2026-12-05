@@ -61,5 +61,7 @@ export async function setMany(
   if (entries.length === 0) return false;
   const commands = entries.map(({ key, value }): RedisCommand =>
     onlyIfMissing ? ["SET", key, value, "EX", ttlSeconds, "NX"] : ["SET", key, value, "EX", ttlSeconds]);
-  return (await runPipeline(commands)) !== null;
+  const items = await runPipeline(commands);
+  // SET ... NX trả null khi khóa đã có: chỉ báo "đã lưu" khi mọi lệnh trả OK.
+  return items !== null && items.every((item) => item.result === "OK");
 }

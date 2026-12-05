@@ -44,6 +44,7 @@ import type {
 import { translateFromBrowser } from "@/components/clientGoogleTranslate";
 import { translateWithChromeBuiltIn } from "@/components/clientChromeTranslator";
 import { trackEvent } from "@/lib/analytics";
+import { isPageCacheable, loadCachedPage, saveCachedPage } from "@/components/pageCache";
 
 export type TextTranslationModel = "google" | "hachimi";
 export type TextChunkMapping = { source: string; translated: string };
@@ -2184,6 +2185,39 @@ export default function useMangaTranslator() {
     const started = performance.now();
     try {
       setIsProcessing(true);
+      // Đợt 4B: trang MangaDex/Rawkuma đã có người dịch thì lấy lại khung chữ + bản dịch,
+      // bỏ qua Lens và Google Dịch; màu nền và miếng vá xóa chữ tính lại trên máy.
+      if (translateDuringScan && isPageCacheable(scanImage.url)) {
+        const cached = await loadCachedPage(scanImage.url, targetLanguage);
+        if (isCancelled()) return;
+        if (cached) {
+          const cachedImage = imageRef.current?.src === scanImage.url
+            ? imageRef.current
+            : await loadImageElement(scanImage.url);
+          if (isCancelled()) return;
+          const width = cachedImage.naturalWidth || cachedImage.width;
+          const height = cachedImage.naturalHeight || cachedImage.height;
+          // Ảnh khác kích thước (nguồn đổi ảnh) thì coi như chưa có cache, quét lại bình thường.
+          if (width === cached.width && height === cached.height) {
+            if (!targetImage || targetImage.id === currentImage?.id) imageRef.current = cachedImage;
+            const cachedOverlays: TranslationOverlay[] = cached.overlays.map((item) => {
+              const box = { x: item.x, y: item.y, width: item.width, height: item.height };
+              const colors = sampleOverlayColors(cachedImage, box, width, height) ?? {};
+              const patch = eraseTextPatch(cachedImage, box, width, height);
+              return {
+                ...item,
+                id: createOverlayId(scanImage.id, box),
+                sentenceText: item.ocrText,
+                ...colors,
+                ...(patch ? { patch } : {}),
+              };
+            });
+            setOverlaysByImage((previous) => ({ ...previous, [scanImage.id]: cachedOverlays }));
+            setOcrText(`Dùng bản dịch có sẵn: ${cachedOverlays.length} vùng, không cần quét lại.`);
+            return [];
+          }
+        }
+      }
       const response = await fetch(scanImage.url);
       if (isCancelled()) return;
       const blob = await response.blob();
@@ -2852,7 +2886,15 @@ export default function useMangaTranslator() {
       );
       if (isCancelled()) return;
       setPendingGGSegments((previous) => ({ ...previous, [scanImage.id]: scanSegments }));
-      if (translateDuringScan && scanSegments.length > 0) {
+      if (translateDuringScan && isPageCacheable(scanImage.url)) {
+        // Chỉ lưu khi dịch trọn vẹn (không vùng lỗi, không bị hủy); trang không chữ lưu danh sách rỗng.
+        const outcome = scanSegments.length > 0
+          ? await translateGGResults(scanSegments, scanImage, image)
+          : { overlays: [] as TranslationOverlay[], failed: 0 };
+        if (outcome && outcome.failed === 0 && !isCancelled()) {
+          saveCachedPage(scanImage.url, targetLanguage, { width: sourceWidth, height: sourceHeight }, outcome.overlays);
+        }
+      } else if (translateDuringScan && scanSegments.length > 0) {
         await translateGGResults(scanSegments, scanImage, image);
       }
       console.info('[GG Lens OCR] scan-only result saved:', scanSegments.length);
@@ -2946,7 +2988,7 @@ export default function useMangaTranslator() {
     }
     if (allSegments.length > 0 && segments.length === 0) {
       setOcrText('Trang này chỉ có logo/credit, không cần dịch.');
-      return;
+      return { overlays: [] as TranslationOverlay[], failed: 0 };
     }
     if (segments.length === 0) {
       setOcrText('Chưa có kết quả GG Lens. Hãy bấm GG Lens trước.');
@@ -2956,6 +2998,8 @@ export default function useMangaTranslator() {
     const started = performance.now();
     let translatedCount = 0;
     let failedCount = 0;
+    // Các ô dịch tạo được trong lần này, để lưu cache cả trang (đợt 4B).
+    const createdOverlays: TranslationOverlay[] = [];
     const translationAudit: Array<Record<string, unknown>> = [];
     try {
       setIsProcessing(true);
@@ -3127,6 +3171,7 @@ export default function useMangaTranslator() {
               nextOverlay,
             ],
           }));
+          createdOverlays.push(nextOverlay);
           translationAudit.push({
             page: translateImage.id,
             bubble: `${index + 1}/${segments.length}`,
@@ -3175,6 +3220,7 @@ export default function useMangaTranslator() {
           performance.now() - started,
         )}ms${failedCount > 0 ? `; bỏ qua ${failedCount} vùng lỗi.` : '.'}`,
       );
+      return { overlays: createdOverlays, failed: failedCount };
     } catch (error) {
       console.error('[GG Lens translation] failed:', error);
       setOcrText(`Dịch thất bại: ${error instanceof Error ? error.message : 'lỗi không xác định'}`);
