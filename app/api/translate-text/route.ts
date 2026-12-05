@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { googleTranslate, translateGoogleWeb } from "@/lib/googleTranslate";
-import { getDictionaryContext, verifyVietnameseTerms } from "@/lib/dictionary";
+import { googleTranslate, normalizeLanguage, translateGoogleWeb } from "@/lib/googleTranslate";
+import { getDictionaryContext, verifyVietnameseTerms, type DictionaryContext } from "@/lib/dictionary";
+import { findTranslation, rememberTranslation } from "@/lib/translationMemory";
 
 export const runtime = "nodejs";
+
+const EMPTY_DICTIONARY: DictionaryContext = { terms: [], grammar: [] };
 
 // Một request lớn hơn giúp tránh biến một chương dài thành hàng chục request.
 // Kết quả vẫn được stream theo từng batch để UI render dần.
@@ -46,12 +49,69 @@ const splitIntoChunks = (text: string) => {
   return chunks;
 };
 
+// Một từ đơn (không khoảng trắng, không dấu câu) mới có thể khớp nguyên văn một mục từ điển.
+const isSingleTerm = (text: string) => /^[\p{L}'’-]{1,30}$/u.test(text.trim());
+
+// Dịch chữ trong ảnh: mỗi bóng thoại là một request, trang đọc gửi 3 bóng cùng lúc.
+// Gọi HTTP (google-translate-api-x) trước: ~0,2–0,5 s và chạy song song được.
+// Chrome ẩn (~2,5 s/câu, xếp hàng chung) chỉ dùng khi cách HTTP lỗi hoặc bị Google chặn tạm (429).
+// Bỏ tra từ điển cho câu dài vì trang đọc không dùng kết quả đó, chỉ làm chậm thêm.
+const translateImageChunk = async (text: string, source: string, target: string) => {
+  try {
+    const remembered = await findTranslation(text, normalizeLanguage(source), normalizeLanguage(target));
+    if (remembered) {
+      return { text: remembered, provider: "translation-memory" as const, dictionary: EMPTY_DICTIONARY, verifiedVietnameseTerms: 0 };
+    }
+
+    const exactLookup = target === "vi" && source !== "auto" && isSingleTerm(text)
+      ? getDictionaryContext(text, source).then((dictionary) => {
+          const entry = dictionary.terms.find((item) =>
+            item.source.normalize("NFKC").toLocaleLowerCase() === text.trim().normalize("NFKC").toLocaleLowerCase());
+          return entry?.translations[0] || entry?.meanings[0]?.definition;
+        }).catch(() => undefined)
+      : Promise.resolve(undefined);
+
+    // translateGoogleWeb tự ghi vào bộ nhớ dịch; nhánh api-x được ghi bên dưới.
+    const translated = googleTranslate(text, source, target)
+      .then((translatedText) => ({ text: translatedText, provider: "google-translate-api-x" as const }))
+      .catch((error) => {
+        console.warn("[translate-text] api-x lỗi, chuyển sang Chrome ẩn:", error instanceof Error ? error.message : error);
+        return translateGoogleWeb(text, source, target);
+      });
+
+    const [dictionaryText, result] = await Promise.all([exactLookup, translated]);
+    if (dictionaryText) {
+      return { text: dictionaryText, provider: "dictionary-minhqnd" as const, dictionary: EMPTY_DICTIONARY, verifiedVietnameseTerms: 0 };
+    }
+    if (result.provider === "google-translate-api-x") {
+      await rememberTranslation({
+        text,
+        translatedText: result.text,
+        source: normalizeLanguage(source),
+        target: normalizeLanguage(target),
+        provider: result.provider,
+      });
+    }
+    return { ...result, dictionary: EMPTY_DICTIONARY, verifiedVietnameseTerms: 0 };
+  } catch (error) {
+    console.warn("Image translation unavailable; keeping original chunk", error);
+    return {
+      text,
+      provider: "original" as const,
+      error: "Google Translate không trả về bản dịch.",
+      dictionary: EMPTY_DICTIONARY,
+      verifiedVietnameseTerms: 0,
+    };
+  }
+};
+
 const translateChunk = async (
   text: string,
   source: string,
   target: string,
   imageTranslation = false,
 ) => {
+  if (imageTranslation) return translateImageChunk(text, source, target);
   try {
     // Tra từ trước để có từ loại/nghĩa nền cho việc kiểm tra bản dịch.
     // Không chèn máy móc nghĩa từ điển vào câu vì dễ làm hỏng ngữ cảnh.
@@ -66,12 +126,7 @@ const translateChunk = async (
       : undefined;
     const translated = exactDictionaryTranslation
       ? { text: exactDictionaryTranslation, provider: "dictionary-minhqnd" as const }
-      : imageTranslation
-        ? await translateGoogleWeb(text, source, target).catch(async () => ({
-            text: await googleTranslate(text, source, target),
-            provider: "google-translate-api-x" as const,
-          }))
-        : { text: await googleTranslate(text, source, target), provider: "google-translate-api-x" as const };
+      : { text: await googleTranslate(text, source, target), provider: "google-translate-api-x" as const };
     const translatedText = translated.text;
     const verifiedVietnameseTerms = target === "vi"
       ? await verifyVietnameseTerms(translatedText)
@@ -119,7 +174,7 @@ export async function POST(request: NextRequest) {
     );
 
     // Không mở stream 200 nếu provider đã thất bại ngay từ request đầu tiên.
-    if (!["google-translate-api-x", "google-translate-web", "dictionary-minhqnd"].includes(firstResult.provider)) {
+    if (!["google-translate-api-x", "google-translate-web", "dictionary-minhqnd", "translation-memory"].includes(firstResult.provider)) {
       return NextResponse.json(
         {
           error: "Google Translate không trả về bản dịch.",
@@ -137,7 +192,7 @@ export async function POST(request: NextRequest) {
             const result = index === 0
               ? firstResult
               : await translateChunk(chunks[index], String(source), String(target), imageTranslation === true);
-            if (!["google-translate-api-x", "google-translate-web", "dictionary-minhqnd"].includes(result.provider)) {
+            if (!["google-translate-api-x", "google-translate-web", "dictionary-minhqnd", "translation-memory"].includes(result.provider)) {
               controller.enqueue(
                 encoder.encode(
                   JSON.stringify({

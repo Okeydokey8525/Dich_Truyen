@@ -101,10 +101,16 @@ export async function rememberTranslation({
 }
 
 function scheduleWrite(memory: MemoryFile) {
-  writeQueue = writeQueue.then(async () => {
-    await mkdir(path.dirname(memoryPath), { recursive: true });
-    await writeFile(memoryPath, JSON.stringify(memory, null, 2), "utf8");
-  });
+  // Vercel không cho ghi file trong thư mục dự án: lỗi ghi chỉ được báo, không làm hỏng
+  // hàng đợi ghi hay làm sập tiến trình (unhandled rejection). Kho dùng chung để ở đợt 4.
+  writeQueue = writeQueue
+    .then(async () => {
+      await mkdir(path.dirname(memoryPath), { recursive: true });
+      await writeFile(memoryPath, JSON.stringify(memory, null, 2), "utf8");
+    })
+    .catch((error) => {
+      console.warn("[translation-memory] không ghi được file:", error instanceof Error ? error.message : error);
+    });
 }
 
 export async function getTranslationMemoryStats() {

@@ -49,6 +49,14 @@ Còn biết trước: link ảnh MangaDex@Home có token hết hạn (~15 phút)
 4. [x] Nút "Cuộn dọc / Từng trang · sửa bản dịch" + nút "Sửa trang này" ở góc; nhớ lựa chọn trên máy; đổi chế độ giữ đúng trang, không dịch lại trang đã dịch.
 5. [x] Cuối chương: "Hết chương X" + Chap trước / Mục lục / Chap sau; ô số trang "x / y".
 
+### Đợt 2A – Tăng tốc dịch chữ trong ảnh (cùng nhánh `toi-uu/dot-1-tai-nhanh`, thêm 05/12) – xong ở máy
+1. [x] `/api/translate-text` (dịch ảnh): gọi `google-translate-api-x` trước, Chrome ẩn chỉ là đường dự phòng khi lỗi/429.
+2. [x] Các bóng thoại của một trang chạy song song thật (trang đọc vốn gửi 3 request cùng lúc, nhưng server xếp hàng qua một Chrome ẩn).
+3. [x] Dùng bộ nhớ dịch trước khi gọi Google; bỏ tra từ điển cho câu dài (trang đọc không dùng kết quả đó).
+4. [x] Lỗi ghi file bộ nhớ dịch (Vercel không cho ghi) chỉ báo cảnh báo, không làm hỏng hàng đợi ghi.
+
+Kết quả: trang 3 bóng thoại 7,6–9,2 s → 0,9–1,4 s (câu mới), ~0,1 s (câu đã có trong bộ nhớ). Chưa đo trên Vercel.
+
 ### Đợt 2 – Bản dịch đẹp (nhánh `ui/dot-2-hien-thi-ban-dich`)
 1. Lấy màu nền quanh ô chữ thay ô trắng; chữ tự đổi trắng/đen theo nền, có viền; bo góc, mờ viền khung. **(đã duyệt)**
 2. Font truyện tranh có dấu tiếng Việt, nhúng vào web. **Lương chọn từ bảng xem thử.**

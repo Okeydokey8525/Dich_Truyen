@@ -11,7 +11,7 @@ const LANGUAGE_ALIASES: Record<string, string> = {
   rus: "ru", manga_vert: "ja",
 };
 
-const normalizeLanguage = (language: string) => LANGUAGE_ALIASES[language] ?? language;
+export const normalizeLanguage = (language: string) => LANGUAGE_ALIASES[language] ?? language;
 
 export async function googleTranslate(text: string, from = "auto", to = "vi") {
   const value = text.trim();

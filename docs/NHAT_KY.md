@@ -64,5 +64,33 @@ Kiểm tra (dev server ở máy, chương 21 Solo Leveling, 44 trang):
 - Giao diện điện thoại 375 px: ảnh vừa khung, ô "1 / 44 · Sửa trang này" và nhãn "Đang dịch…" hiện đúng.
 - `tsc` pass; 2 file mới 0 lỗi lint; `ReaderPage.tsx` không thêm lỗi mới (chỉ đổi vị trí báo một lỗi `set-state-in-effect` có sẵn).
 
-Ghi chú:
+Ghi chú Đợt 1b:
 - Dev server chạy lâu (từ 07:29) bị treo, `/api/fetch-manga` không trả lời; đã tắt và chạy lại. Chưa rõ nguyên nhân (có nhiều tiến trình Chrome con của Puppeteer lúc đó).
+
+## 05/12/2026 – Đợt 2A: tăng tốc dịch chữ trong ảnh
+
+Nguyên nhân chậm: trang đọc gửi 3 bóng thoại cùng lúc, nhưng `/api/translate-text` (dịch ảnh) dùng Chrome ẩn mở trang Google Dịch cho từng câu (~2,5 s/câu), qua một hàng đợi chung (`lib/googleTranslateWeb.ts`) nên các câu nối đuôi nhau; thêm tra từ điển minhqnd trước và sau khi dịch.
+
+Đã sửa:
+- `app/api/translate-text/route.ts`: nhánh dịch ảnh riêng: bộ nhớ dịch → `google-translate-api-x` → Chrome ẩn (chỉ khi lỗi). Tra từ điển chỉ với từ đơn, chạy song song với lúc dịch; bỏ `verifyVietnameseTerms` (trang đọc không dùng). Nhánh dịch văn bản thường giữ nguyên.
+- `lib/translationMemory.ts`: lỗi ghi file chỉ cảnh báo (trên Vercel thư mục dự án chỉ đọc).
+- `lib/googleTranslate.ts`: export `normalizeLanguage`.
+
+Số đo (dev server ở máy, 3 trang × 3 câu tiếng Anh, gửi 3 câu cùng lúc như trang đọc):
+
+| | Trước | Sau |
+|---|---|---|
+| Một trang 3 bóng thoại, câu mới | 7,6–9,2 s | 0,9–1,4 s |
+| Một trang, câu đã có trong bộ nhớ dịch | (không dùng bộ nhớ) | ~0,1 s |
+| Một câu | 4,0–9,2 s | 0,5–1,4 s |
+
+- Trang đọc thật (chương 21, tiếng Georgia): request dịch câu mới 0,25–1,4 s, một lần 3,3 s; không lần nào phải dùng Chrome ẩn.
+- Thử đường dự phòng (mã ngôn ngữ sai để api-x lỗi): tự chuyển sang Chrome ẩn, vẫn trả bản dịch sau 2,4 s.
+- Chất lượng: hai cách gần như giống nhau, khác vài chữ ("hầm ngục" / "ngục tối", "nâng cấp" / "lên cấp").
+- `tsc` pass, eslint 3 file sửa 0 lỗi.
+
+Phát hiện cho đợt 2:
+- Ô trắng che tên truyện ở trang 3 chương 21: Lens đọc logo thành "Tamamy Smint Alammaba", Google phiên âm thành "Tamami Samina El Mba" (không phải giữ nguyên văn), nên lọc "bản dịch = nguyên văn" là chưa đủ. Cần thêm: bỏ ô khi bản dịch chỉ là phiên âm gần giống nguyên văn, chữ Latin lạ trong chương không phải tiếng Latin, hoặc chữ rất to (tiêu đề/logo).
+- Cùng trang: "Manraku.ge" → giữ nguyên, "21 MI3A" → "21 cùng nhau" (OCR rác).
+
+Chưa làm: đo trên Vercel (Google có thể chặn tạm IP Vercel khi gọi nhiều; khi đó server tự dùng Chrome ẩn).
