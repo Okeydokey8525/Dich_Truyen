@@ -1050,8 +1050,8 @@ function ReaderPageContent() {
       />
 
       <div className="relative">
+        <ReadoraHeader initialQuery={headerSearchQuery || readerMangaTitle} onQueryChange={setHeaderSearchQuery} />
         <div className="mx-auto w-full max-w-[1440px] px-4 py-4 sm:px-8 sm:py-5 md:py-6">
-          <ReadoraHeader initialQuery={headerSearchQuery || readerMangaTitle} onQueryChange={setHeaderSearchQuery} />
 
           <div className="hidden mb-5 flex items-center justify-between gap-4">
             <div

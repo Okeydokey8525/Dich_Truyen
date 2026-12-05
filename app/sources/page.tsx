@@ -9,8 +9,8 @@ const sources = [
 export default function SourcesPage() {
   return (
     <main className="min-h-screen bg-[#151515] text-zinc-100">
-      <div className="mx-auto w-full max-w-[1440px] px-4 pb-20 sm:px-8">
-        <ReadoraHeader />
+      <ReadoraHeader />
+      <div className="mx-auto w-full max-w-[1440px] px-4 pt-6 pb-20 sm:px-8">
         <section className="mt-8 border-t border-zinc-800 pt-8 sm:mt-12 sm:pt-10">
           <p className="text-sm font-semibold uppercase tracking-[0.28em] text-[#8d89d8]">Readora</p>
           <h1 className="mt-3 text-4xl font-black tracking-tight sm:text-5xl">Nguồn</h1>

@@ -270,3 +270,24 @@ Kiểm tra (Puppeteer, 390 px, local):
 - `tsc` pass; lint: file mới 0 lỗi (chỉ cảnh báo `<img>` như các file cũ), file sửa không thêm lỗi.
 
 Giới hạn: dữ liệu chỉ nằm trên trình duyệt đang dùng (đổi máy là mất); chế độ đọc từng trang (canvas) chưa nhảy tới trang đã lưu, mở ở trang 1.
+
+## 05/12/2026 – Đợt 5C-1: giao diện mẫu C (trang chủ, đầu trang, danh mục, tủ truyện)
+
+Bối cảnh: làm 3 mẫu trên bảng vẽ riêng (A tối gọn, B giấy sáng, C theo bố cục TruyenQQ). Lương duyệt mẫu C. Chỉ học bố cục (thanh danh mục, nhãn trên ảnh bìa, lưới 2 cột trên điện thoại, nút "Xem thêm"); không lấy màu cam, logo, phông của họ.
+
+Đã làm:
+- Đầu trang (`ReadoraHeaderWithSources`): nền trắng, ô tìm kiếm bo tròn có nút tím, nút "Tủ truyện" / "Ủng hộ"; thanh danh mục tím rộng hết màn hình (Trang chủ, Chương mới, Đề xuất, Truyện mới thêm, Manga, Manhwa, Manhua, Nguồn truyện, Giới thiệu), điện thoại vuốt ngang. Logo cũ màu trắng nên đảo màu (`invert`). Máy tính dính đầu trang khi cuộn; điện thoại không dính (đầu trang cao 159 px).
+- Đầu trang giờ đặt NGOÀI khung `max-w` của từng trang (about, manga, search, sources, support, tu-truyen, danh mục, trình đọc).
+- Trang chủ nền sáng: 4 nút tắt trên điện thoại (Manga · Nhật, Manhwa · Hàn, Manhua · Trung, Tủ truyện), Đọc tiếp, hàng ngang "Truyện mới nổi bật", lưới "Chương mới cập nhật" (nhãn giờ đăng, nhãn ngôn ngữ tiếng Việt, nút theo dõi trên ảnh, bấm "Chương N" mở thẳng trình đọc), lưới "Đề xuất cho bạn", nút "Xem thêm". Bỏ 2 mục "Truyện vừa cập nhật", "Truyện mới thêm" khỏi trang chủ (vẫn có trên thanh danh mục).
+- Thẻ truyện dùng chung `MangaTile` (trang chủ + trang danh mục). `timeAgo` chuyển vào `lib/viLabels.ts`.
+- API `/api/mangadex?action=category`: thêm `manga` / `manhwa` / `manhua` (lọc `originalLanguage[]` ja / ko / zh + zh-hk, xếp theo chương mới nhất).
+- Tủ truyện và thẻ Đọc tiếp chuyển nền sáng.
+
+Kiểm tra (local, Puppeteer, 1366 px và 390 px):
+- API danh mục manga / manhwa / manhua: mỗi loại 24 truyện, đúng nước gốc (ví dụ Manhwa: "Villain Classroom", Manhua: "Legend of Star General").
+- Trang chủ, Manhwa, Tủ truyện, trang truyện: không tràn ngang ở cả 2 cỡ; đầu trang rộng đủ 1366 / 390 px.
+- Bấm nút theo dõi trên ảnh bìa → lưu vào Tủ truyện; link "Chương N" dạng `/?reader=1&manga=…&chapter=…&url=…`.
+- Điện thoại cuộn hết trang: 36/36 ảnh bìa tải xong.
+- `tsc` pass; lint không thêm lỗi ở file nào (trang chủ còn 1 cảnh báo `<img>`, trước là 6).
+
+Còn lại (5C-2): trang truyện, tìm kiếm, giới thiệu, nguồn, ủng hộ và chân trang vẫn nền tối dưới đầu trang trắng.

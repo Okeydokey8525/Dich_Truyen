@@ -36,8 +36,8 @@ export default function SupportPage() {
 
   return (
     <main className="min-h-screen bg-[#151515] text-zinc-100">
-      <div className="relative mx-auto w-full max-w-[1440px] px-4 pb-20 sm:px-8">
-        <ReadoraHeader sticky />
+      <ReadoraHeader sticky />
+      <div className="relative mx-auto w-full max-w-[1440px] px-4 pt-6 pb-20 sm:px-8">
         <section className="mt-2 grid overflow-hidden bg-[#151515] sm:grid-cols-[0.9fr_1.3fr]">
           <div className="flex flex-col justify-between border-b border-zinc-800 p-7 sm:border-b-0 sm:border-r sm:p-9">
             <div>

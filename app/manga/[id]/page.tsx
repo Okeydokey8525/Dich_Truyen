@@ -83,8 +83,8 @@ export default function MangaDetailPage({ params }: { params: Promise<{ id: stri
 
   return (
     <main className="min-h-screen bg-[#151515] text-[#d7d7d7]">
-      <div className="mx-auto w-full max-w-[1440px] px-4 pb-16 sm:px-8">
-        <ReadoraHeader />
+      <ReadoraHeader />
+      <div className="mx-auto w-full max-w-[1440px] px-4 pt-6 pb-16 sm:px-8">
 
         <section className="grid gap-8 sm:grid-cols-[240px_1fr] lg:grid-cols-[240px_1fr]">
           <div className="mx-auto h-fit w-full max-w-[240px] self-start overflow-hidden rounded-xl bg-[#222] shadow-lg shadow-black/20 sm:mx-0">

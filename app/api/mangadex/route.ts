@@ -159,8 +159,9 @@ export async function GET(request: NextRequest) {
       const response = await fetchJsonWithRetry(`${API}/manga?${search}`)
       return (response.data || []).map((item: any) => normalizeManga(item))
     }
-    const fetchPagedList = async (order: string, page: number, limit = 24, includeAllContentRatings = false) => {
+    const fetchPagedList = async (order: string, page: number, limit = 24, includeAllContentRatings = false, originalLanguages: string[] = []) => {
       const search = new URLSearchParams({ limit: String(limit), offset: String(page * limit), 'includes[]': 'cover_art' })
+      originalLanguages.forEach((language) => search.append('originalLanguage[]', language))
       search.set(`order[${order}]`, 'desc')
       if (!includeAllContentRatings) {
         search.append('contentRating[]', 'safe')
@@ -188,12 +189,17 @@ export async function GET(request: NextRequest) {
         seasonal: 'updatedAt',
         recent: 'createdAt',
         'recently-updated': 'updatedAt',
+        // Đợt 5C: lọc theo nước gốc (MangaDex originalLanguage), xếp theo chương mới nhất.
+        manga: 'latestUploadedChapter',
+        manhwa: 'latestUploadedChapter',
+        manhua: 'latestUploadedChapter',
       }
+      const categoryOrigins: Record<string, string[]> = { manga: ['ja'], manhwa: ['ko'], manhua: ['zh', 'zh-hk'] }
       const order = category ? categoryOrders[category] : undefined
       if (!order) return NextResponse.json({ error: 'Danh má»¥c MangaDex khÃ´ng há»£p lá»‡' }, { status: 400 })
       const requestedPage = Math.max(0, Number.parseInt(params.get('page') || '0', 10) || 0)
       const page = Math.min(requestedPage, CATEGORY_PAGE_COUNT - 1)
-      const result = await fetchPagedList(order, page)
+      const result = await fetchPagedList(order, page, 24, false, categoryOrigins[category || ''] || [])
       const pageSize = 24
       const total = Math.min(result.total ?? CATEGORY_PAGE_COUNT * pageSize, CATEGORY_PAGE_COUNT * pageSize)
       return NextResponse.json({ ...result, total, hasNextPage: page + 1 < CATEGORY_PAGE_COUNT && result.hasNextPage, category, page, pageSize, pageCount: CATEGORY_PAGE_COUNT }, { headers: publicCacheHeaders(300) })

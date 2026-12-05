@@ -45,8 +45,8 @@ function SearchContent() {
 
   return (
     <main className="min-h-screen bg-[#151515] text-zinc-100">
-      <div className="mx-auto w-full max-w-[1440px] px-4 pb-20 sm:px-8">
-        <ReadoraHeader initialQuery={query} />
+      <ReadoraHeader initialQuery={query} />
+      <div className="mx-auto w-full max-w-[1440px] px-4 pt-6 pb-20 sm:px-8">
         <section className="mt-8 border-t border-zinc-800 pt-8">
           <div className="flex items-center gap-3"><Search className="h-6 w-6 text-[#8d89d8]" /><h1 className="text-3xl font-bold">Kết quả tìm kiếm</h1></div>
           {query && <p className="mt-2 text-zinc-400">Từ khóa: <span className="text-zinc-200">{query}</span></p>}

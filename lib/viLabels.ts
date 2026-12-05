@@ -134,3 +134,16 @@ export function plainDescription(text?: string | null): string {
     .replace(/\s+/g, ' ')
     .trim()
 }
+
+// "8 phút trước", "3 giờ trước"… (dùng cho nhãn giờ trên ảnh bìa và lịch sử đọc).
+export function timeAgo(time: number | string | null | undefined): string {
+  const value = typeof time === 'string' ? Date.parse(time) : time
+  if (!value || Number.isNaN(value)) return ''
+  const minutes = Math.round((Date.now() - value) / 60000)
+  if (minutes < 1) return 'vừa xong'
+  if (minutes < 60) return `${minutes} phút trước`
+  const hours = Math.round(minutes / 60)
+  if (hours < 24) return `${hours} giờ trước`
+  const days = Math.round(hours / 24)
+  return days < 30 ? `${days} ngày trước` : new Date(value).toLocaleDateString('vi-VN')
+}

@@ -4,8 +4,8 @@ import ReadoraHeader from '@/components/ReadoraHeaderWithSources'
 export default function AboutPage() {
   return (
     <main className="min-h-screen bg-[#151515] text-zinc-100">
-      <div className="mx-auto w-full max-w-[1440px] px-4 pb-20 sm:px-8">
-        <ReadoraHeader />
+      <ReadoraHeader />
+      <div className="mx-auto w-full max-w-[1440px] px-4 pt-6 pb-20 sm:px-8">
         <article className="mt-8 border-t border-zinc-800 pt-8 sm:mt-12 sm:pt-10">
           <p className="text-sm font-semibold uppercase tracking-[0.28em] text-[#8d89d8]">Giới thiệu Readora</p>
           <h1 className="mt-3 font-sans text-4xl font-bold tracking-tight sm:text-5xl">Đọc và dịch dễ dàng hơn</h1>

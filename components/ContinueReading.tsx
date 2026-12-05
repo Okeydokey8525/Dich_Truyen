@@ -3,18 +3,9 @@
 import Link from 'next/link'
 import { ArrowRight, X } from 'lucide-react'
 import { removeHistory, resumeHref, useLibrary, type HistoryEntry } from '@/lib/library'
+import { timeAgo } from '@/lib/viLabels'
 
 // Đợt 5B: thẻ "đọc tiếp" (truyện đang đọc dở, lưu trên máy). Dùng ở trang chủ và trang Tủ truyện.
-
-const timeAgo = (time: number) => {
-  const minutes = Math.round((Date.now() - time) / 60000)
-  if (minutes < 1) return 'vừa xong'
-  if (minutes < 60) return `${minutes} phút trước`
-  const hours = Math.round(minutes / 60)
-  if (hours < 24) return `${hours} giờ trước`
-  const days = Math.round(hours / 24)
-  return days < 30 ? `${days} ngày trước` : new Date(time).toLocaleDateString('vi-VN')
-}
 
 export const sortedHistory = (history: Record<string, HistoryEntry>) =>
   Object.values(history).sort((a, b) => b.updatedAt - a.updatedAt)
@@ -22,18 +13,18 @@ export const sortedHistory = (history: Record<string, HistoryEntry>) =>
 export function HistoryCard({ entry, removable = false }: { entry: HistoryEntry; removable?: boolean }) {
   const progress = entry.pageCount > 0 ? Math.min(100, Math.round((entry.page / entry.pageCount) * 100)) : 0
   return (
-    <div className="group relative flex gap-3 rounded-lg bg-[#232323] p-3 transition hover:bg-[#2b2b2b]">
-      <Link href={resumeHref(entry)} className="h-[84px] w-[60px] shrink-0 overflow-hidden rounded bg-zinc-800">
+    <div className="group relative flex gap-3 rounded-xl border border-[#dfe2ea] bg-white p-2.5 transition hover:border-[#c9c6f7]">
+      <Link href={resumeHref(entry)} className="h-[76px] w-[54px] shrink-0 overflow-hidden rounded-md bg-[#dfe2ea]">
         {entry.cover ? <img src={entry.cover} alt="" width={60} height={84} loading="lazy" className="h-full w-full object-cover" /> : null}
       </Link>
       <Link href={resumeHref(entry)} className="min-w-0 flex-1 pr-5">
-        <p className="line-clamp-1 font-bold text-zinc-100">{entry.title}</p>
-        <p className="mt-1 line-clamp-1 text-sm text-zinc-300">Chương {entry.chapter}{entry.chapterTitle ? ` – ${entry.chapterTitle}` : ''}</p>
-        <p className="mt-1 text-xs text-zinc-500">Trang {entry.page}/{entry.pageCount} · {timeAgo(entry.updatedAt)}</p>
-        <div className="mt-2 h-1 overflow-hidden rounded-full bg-zinc-700" aria-hidden><div className="h-full rounded-full bg-[#8d89d8]" style={{ width: `${progress}%` }} /></div>
+        <p className="line-clamp-1 font-bold text-[#1f2330]">{entry.title}</p>
+        <p className="mt-0.5 line-clamp-1 text-sm text-[#4a5060]">Chương {entry.chapter}{entry.chapterTitle ? ` – ${entry.chapterTitle}` : ''}</p>
+        <p className="mt-0.5 text-xs text-[#5b6170]">Trang {entry.page}/{entry.pageCount} · {timeAgo(entry.updatedAt)}</p>
+        <div className="mt-2 h-1 overflow-hidden rounded-full bg-[#e6e8ef]" aria-hidden><div className="h-full rounded-full bg-[#4b43c9]" style={{ width: `${progress}%` }} /></div>
       </Link>
       {removable && (
-        <button type="button" onClick={() => removeHistory(entry.mangaId)} aria-label={`Xóa ${entry.title} khỏi lịch sử`} title="Xóa khỏi lịch sử" className="absolute right-2 top-2 rounded p-1 text-zinc-500 hover:bg-zinc-700 hover:text-white">
+        <button type="button" onClick={() => removeHistory(entry.mangaId)} aria-label={`Xóa ${entry.title} khỏi lịch sử`} title="Xóa khỏi lịch sử" className="absolute right-1.5 top-1.5 rounded p-1.5 text-[#5b6170] hover:bg-[#eef0f4] hover:text-[#1f2330]">
           <X className="h-4 w-4" />
         </button>
       )}
@@ -47,10 +38,10 @@ export default function ContinueReading({ limit = 4 }: { limit?: number }) {
   const entries = sortedHistory(library.history).slice(0, limit)
   if (entries.length === 0) return null
   return (
-    <section className="mt-5">
+    <section className="mb-2">
       <div className="mb-3 flex items-center justify-between">
-        <h2 className="text-xl font-bold text-zinc-100 sm:text-2xl">Đọc tiếp</h2>
-        <Link href="/tu-truyen" className="flex items-center gap-1 text-sm font-semibold text-zinc-400 hover:text-white">Tủ truyện <ArrowRight className="h-4 w-4" /></Link>
+        <h2 className="text-xl font-extrabold text-[#1f2330] sm:text-2xl">Đọc tiếp</h2>
+        <Link href="/tu-truyen" className="flex items-center gap-1 text-sm font-semibold text-[#4b43c9] hover:text-[#3b34a8]">Tủ truyện <ArrowRight className="h-4 w-4" /></Link>
       </div>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {entries.map((entry) => <HistoryCard key={entry.mangaId} entry={entry} />)}
