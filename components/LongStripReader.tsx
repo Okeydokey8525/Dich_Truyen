@@ -1,0 +1,201 @@
+'use client'
+
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { computeOverlayStyle, type Size } from '@/components/overlayLayout'
+import type { TranslationOverlay, UploadedImage } from '@/components/types'
+
+export type StripPageStatus = 'translating' | 'done'
+
+type StripPageProps = {
+  image: UploadedImage
+  index: number
+  overlays: TranslationOverlay[]
+  status?: StripPageStatus
+  eager: boolean
+  registerRef: (index: number, element: HTMLDivElement | null) => void
+}
+
+const EMPTY_OVERLAYS: TranslationOverlay[] = []
+const EMPTY_SIZE: Size = { width: 0, height: 0 }
+// Nhớ kích thước gốc của ảnh đã tải: khi khung cuộn dọc được dựng lại (đổi chế độ),
+// các trang có ngay chiều cao đúng nên cuộn tới trang đang đọc không bị lệch.
+const naturalSizeCache = new Map<string, Size>()
+
+// Ảnh qua /api/image-proxy là cùng nguồn: đặt crossOrigin giống loadImageOnce trong hook
+// để trình duyệt dùng chung một bản cache cho cả hiển thị lẫn OCR (không tải 2 lần).
+// Ảnh khác nguồn không có header CORS nên không được đặt crossOrigin.
+const crossOriginFor = (url: string) => (url.startsWith('/') ? 'anonymous' : undefined)
+
+const StripPage = memo(function StripPage({ image, index, overlays, status, eager, registerRef }: StripPageProps) {
+  const imageRef = useRef<HTMLImageElement | null>(null)
+  const [naturalSize, setNaturalSize] = useState<Size>(() => naturalSizeCache.get(image.url) ?? EMPTY_SIZE)
+  const [displaySize, setDisplaySize] = useState<Size>(EMPTY_SIZE)
+
+  useEffect(() => {
+    const element = imageRef.current
+    if (!element) return
+    const observer = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect
+      setDisplaySize((previous) =>
+        previous.width === width && previous.height === height ? previous : { width, height })
+    })
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+
+  const rememberNaturalSize = useCallback((element: HTMLImageElement) => {
+    const size = { width: element.naturalWidth, height: element.naturalHeight }
+    naturalSizeCache.set(image.url, size)
+    setNaturalSize((previous) =>
+      previous.width === size.width && previous.height === size.height ? previous : size)
+  }, [image.url])
+
+  // Ảnh có thể đã nằm trong cache và tải xong trước khi React gắn onLoad.
+  useEffect(() => {
+    const element = imageRef.current
+    if (element?.complete && element.naturalWidth) rememberNaturalSize(element)
+  }, [rememberNaturalSize])
+
+  const overlayStyles = useMemo(
+    () => overlays.map((overlay) => ({ overlay, style: computeOverlayStyle(overlay, naturalSize, displaySize) })),
+    [overlays, naturalSize, displaySize],
+  )
+
+  return (
+    <div
+      ref={(element) => registerRef(index, element)}
+      data-page-index={index}
+      className={`relative w-full ${naturalSize.width ? '' : 'bg-zinc-900'}`}
+      // Chừa chỗ theo đúng tỉ lệ ảnh (hoặc 2:3 khi chưa biết) để thanh cuộn không nhảy.
+      style={{ aspectRatio: naturalSize.width ? `${naturalSize.width} / ${naturalSize.height}` : '2 / 3' }}
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element -- ảnh truyện qua proxy, không qua next/image để tránh tốn quota tối ưu ảnh */}
+      <img
+        ref={imageRef}
+        src={image.url}
+        alt={`Trang ${index + 1}`}
+        loading={eager ? 'eager' : 'lazy'}
+        fetchPriority={index === 0 ? 'high' : 'auto'}
+        decoding="async"
+        crossOrigin={crossOriginFor(image.url)}
+        draggable={false}
+        onLoad={(event) => rememberNaturalSize(event.currentTarget)}
+        className="block h-auto w-full select-none"
+      />
+
+      {overlayStyles.map(({ overlay, style }) => {
+        if (!style) return null
+        return (
+          <div
+            key={overlay.id}
+            className={`pointer-events-none absolute z-10 overflow-hidden bg-white text-zinc-950 ${
+              overlay.textBox || overlay.bubbleDetected ? 'rounded-none' : 'rounded-2xl border border-white/25 shadow-sm'
+            }`}
+            style={style}
+          >
+            <div
+              className={`flex items-center justify-center text-center font-semibold leading-[1.15] ${
+                overlay.textBox ? 'h-fit w-fit max-w-full bg-white p-0' : 'h-full w-full px-4 py-2'
+              }`}
+              style={{ overflowWrap: 'anywhere', wordBreak: 'break-word' }}
+            >
+              {overlay.translatedText}
+            </div>
+          </div>
+        )
+      })}
+
+      {status === 'translating' && (
+        <div className="pointer-events-none absolute right-2 top-2 z-20 rounded-full bg-black/70 px-3 py-1 text-xs font-medium text-white">
+          Đang dịch…
+        </div>
+      )}
+    </div>
+  )
+})
+
+type Props = {
+  images: UploadedImage[]
+  overlaysByImage: Record<string, TranslationOverlay[]>
+  pageStatus: Record<string, StripPageStatus>
+  onVisibleIndexChange: (index: number) => void
+  scrollRequest: { index: number; nonce: number; behavior?: ScrollBehavior } | null
+  footer?: ReactNode
+}
+
+// Chế độ đọc cuộn dọc: mọi trang nối liền nhau như web truyện thường thấy.
+// Mỗi trang tự tính vị trí chữ dịch theo kích thước của chính nó.
+export default function LongStripReader({
+  images, overlaysByImage, pageStatus, onVisibleIndexChange, scrollRequest, footer,
+}: Props) {
+  const pageRefs = useRef<Array<HTMLDivElement | null>>([])
+  const lastVisibleRef = useRef(-1)
+
+  const registerRef = useCallback((index: number, element: HTMLDivElement | null) => {
+    pageRefs.current[index] = element
+  }, [])
+
+  // Trang "đang đọc" = trang cuối cùng có mép trên đã đi qua 30% chiều cao màn hình.
+  // Chạy lại khi sang chương khác (ảnh đầu đổi) để báo trang đang xem về đúng vị trí.
+  const firstImageId = images[0]?.id
+  useEffect(() => {
+    lastVisibleRef.current = -1
+    let frame = 0
+    const update = () => {
+      frame = 0
+      const line = window.innerHeight * 0.3
+      let visible = 0
+      for (let index = 0; index < images.length; index += 1) {
+        const element = pageRefs.current[index]
+        if (!element) continue
+        if (element.getBoundingClientRect().top <= line) visible = index
+        else break
+      }
+      if (visible !== lastVisibleRef.current) {
+        lastVisibleRef.current = visible
+        onVisibleIndexChange(visible)
+      }
+    }
+    const onScroll = () => {
+      if (!frame) frame = window.requestAnimationFrame(update)
+    }
+    update()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    window.addEventListener('resize', onScroll)
+    return () => {
+      if (frame) window.cancelAnimationFrame(frame)
+      window.removeEventListener('scroll', onScroll)
+      window.removeEventListener('resize', onScroll)
+    }
+  }, [firstImageId, images.length, onVisibleIndexChange])
+
+  useEffect(() => {
+    if (!scrollRequest) return
+    pageRefs.current[scrollRequest.index]?.scrollIntoView({ behavior: scrollRequest.behavior ?? 'smooth', block: 'start' })
+  }, [scrollRequest])
+
+  if (images.length === 0) {
+    return (
+      <div className="flex min-h-[60vh] items-center justify-center text-lg font-semibold text-zinc-500">
+        Đang tải ảnh...
+      </div>
+    )
+  }
+
+  return (
+    <div className="mx-auto w-full max-w-[800px] pb-28">
+      {images.map((image, index) => (
+        <StripPage
+          key={image.id}
+          image={image}
+          index={index}
+          overlays={overlaysByImage[image.id] ?? EMPTY_OVERLAYS}
+          status={pageStatus[image.id]}
+          eager={index < 2}
+          registerRef={registerRef}
+        />
+      ))}
+      {footer}
+    </div>
+  )
+}

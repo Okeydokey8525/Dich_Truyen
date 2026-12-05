@@ -42,6 +42,13 @@ Mục tiêu: trang đầu chương < 2 s trên máy tính; PageSpeed điện tho
 
 Còn biết trước: link ảnh MangaDex@Home có token hết hạn (~15 phút) → đọc rất lâu một chương thì các trang sau có thể lỗi; xử lý khi cần (tải lại danh sách trang).
 
+### Đợt 1b – Đọc cuộn dọc (cùng nhánh `toi-uu/dot-1-tai-nhanh`, kéo từ đợt 5 lên theo yêu cầu 05/12)
+1. [x] Chế độ "Cuộn dọc" (mặc định): mọi trang nối liền, ảnh tải lười, mỗi trang có lớp chữ dịch riêng.
+2. [x] Tách cách tính vị trí/cỡ chữ ra `components/overlayLayout.ts` (dùng chung cho cả hai chế độ; đợt 2 sửa ở đây).
+3. [x] Dịch theo chỗ đang đọc: trang đang xem + 2 trang kế, lần lượt từng trang; không dịch dồn cả chương.
+4. [x] Nút "Cuộn dọc / Từng trang · sửa bản dịch" + nút "Sửa trang này" ở góc; nhớ lựa chọn trên máy; đổi chế độ giữ đúng trang, không dịch lại trang đã dịch.
+5. [x] Cuối chương: "Hết chương X" + Chap trước / Mục lục / Chap sau; ô số trang "x / y".
+
 ### Đợt 2 – Bản dịch đẹp (nhánh `ui/dot-2-hien-thi-ban-dich`)
 1. Lấy màu nền quanh ô chữ thay ô trắng; chữ tự đổi trắng/đen theo nền, có viền; bo góc, mờ viền khung. **(đã duyệt)**
 2. Font truyện tranh có dấu tiếng Việt, nhúng vào web. **Lương chọn từ bảng xem thử.**

@@ -1,5 +1,6 @@
 "use client";
 
+import { computeOverlayStyle } from "@/components/overlayLayout";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Tesseract from "tesseract.js";
 import {
@@ -3484,110 +3485,8 @@ export default function useMangaTranslator() {
     }));
   };
 
-  const getOverlayStyle = (overlay: TranslationOverlay) => {
-    if (!imageSize.width || !imageSize.height) {
-      return null;
-    }
-
-    const scaleX = displaySize.width / imageSize.width;
-    const scaleY = displaySize.height / imageSize.height;
-
-    const scaledWidth = overlay.width * scaleX;
-    const scaledHeight = overlay.height * scaleY;
-    const exactTextRegion = Boolean(overlay.textBox);
-    // Giữ khung đúng theo bbox OCR. Chỉ chừa tối đa 2px để tránh chữ chạm viền;
-    // không được nới khung theo độ dài bản dịch vì sẽ che nội dung lân cận.
-    const horizontalPadding = 2;
-    const verticalPadding = 2;
-
-    const fontFamily =
-      '"Comic Sans MS", "Comic Neue", "Arial Rounded MT Bold", "Trebuchet MS", Arial, sans-serif';
-    // Nội dung có padding riêng trong PreviewCanvas. Trừ phần đó ra trước
-    // khi đo, nếu không phép đo sẽ luôn rộng/cao hơn vùng thật.
-    const contentPaddingX = exactTextRegion ? 8 : 32;
-    const contentPaddingY = exactTextRegion ? 4 : 16;
-    const availableWidth = Math.max(4, scaledWidth + horizontalPadding * 2 - contentPaddingX);
-    const availableHeight = Math.max(4, scaledHeight + verticalPadding * 2 - contentPaddingY);
-    const measureText = (fontSize: number) => {
-      const canvas = document.createElement('canvas');
-      const context = canvas.getContext('2d');
-      if (!context) {
-        return { lineCount: 1, height: fontSize * 1.12 };
-      }
-      context.font = `600 ${fontSize}px ${fontFamily}`;
-      const lines: string[] = [];
-      for (const paragraph of overlay.translatedText.split(/\n+/)) {
-        const words = paragraph.trim().split(/\s+/).filter(Boolean);
-        let line = '';
-        if (words.length === 0) {
-          lines.push('');
-          continue;
-        }
-        for (const word of words) {
-          if (context.measureText(word).width > availableWidth) {
-            if (line) {
-              lines.push(line);
-              line = '';
-            }
-            let chunk = '';
-            for (const character of word) {
-              const candidate = `${chunk}${character}`;
-              if (chunk && context.measureText(candidate).width > availableWidth) {
-                lines.push(chunk);
-                chunk = character;
-              } else {
-                chunk = candidate;
-              }
-            }
-            line = chunk;
-            continue;
-          }
-          const candidate = line ? `${line} ${word}` : word;
-          if (line && context.measureText(candidate).width > availableWidth) {
-            lines.push(line);
-            line = word;
-          } else {
-            line = candidate;
-          }
-        }
-        if (line) lines.push(line);
-      }
-      const lineCount = Math.max(1, lines.length);
-      return { lineCount, height: lineCount * fontSize * 1.12 };
-    };
-
-    const sourceLineCount = Math.max(1, overlay.textBoxes?.length ?? 1);
-    const sourceLineHeight = Math.max(10, scaledHeight / sourceLineCount);
-    const preferredFontSize = Math.min(22, Math.max(12, sourceLineHeight * 0.92));
-    let fontSize = preferredFontSize;
-    let measured = measureText(fontSize);
-    const minimumFontSize = 4;
-    while (fontSize > minimumFontSize && measured.height > availableHeight) {
-      fontSize = Math.max(minimumFontSize, fontSize - 1);
-      measured = measureText(fontSize);
-    }
-    // Nếu chiều cao vừa nhưng một dòng vẫn rộng do font fallback khác với
-    // canvas, tiếp tục giảm cho tới khi cả hai điều kiện đều đạt.
-    while (fontSize > minimumFontSize && measured.lineCount > 0 && measured.height > availableHeight) {
-      fontSize = Math.max(minimumFontSize, fontSize - 0.5);
-      measured = measureText(fontSize);
-    }
-    // Chỉ nới chiều cao khi đã giảm tới font tối thiểu mà vẫn không thể chứa
-    // bản dịch. Với trường hợp bình thường, box giữ nguyên kích thước OCR.
-    const renderedHeight = scaledHeight + verticalPadding * 2;
-
-    return {
-      left: Math.max(0, overlay.x * scaleX - horizontalPadding),
-      top: Math.max(0, overlay.y * scaleY - verticalPadding),
-      width: scaledWidth + horizontalPadding * 2,
-      height: renderedHeight,
-      fontSize: `${fontSize}px`,
-      fontFamily,
-      fontWeight: 600,
-      lineHeight: 1.12,
-      letterSpacing: "0.01em",
-    };
-  };
+  const getOverlayStyle = (overlay: TranslationOverlay) =>
+    computeOverlayStyle(overlay, imageSize, displaySize);
 
   const getOverlayEditorStyle = (region: SelectionRect) => {
     if (!imageSize.width || !imageSize.height || !displaySize.width) {
@@ -3687,6 +3586,7 @@ export default function useMangaTranslator() {
     handleUpload,
     hoveredOverlayId,
     images,
+    overlaysByImage,
     imageToolStatus,
     imageSize,
     isDragging,

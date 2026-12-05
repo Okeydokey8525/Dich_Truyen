@@ -46,3 +46,23 @@ Phát hiện:
 - 24 chương tiếng Anh của Solo Leveling trên MangaDex là link ngoài (bản chính thức), 0 trang → mở ra lỗi 500. Code cũ còn ưu tiên đúng các chương này. Nay đã bỏ khỏi danh sách; truyện còn 25 chương đọc được (ka 21, he 2, pt-br 1, hi 1).
 - Chương nguồn không phải Latin/CJK (Hebrew, Georgian, Thái…) vẫn còn sót ký tự gốc sau khi dịch, ví dụ "ฎๅ..." cạnh "cổng vào!!!" ở chương 21 → việc che/xóa chữ gốc của đợt 2.
 - Lint toàn repo còn lỗi cũ (`no-explicit-any`, import thừa); không có lỗi mới từ đợt 1. `tsc --noEmit` pass.
+- Đã commit đợt 1 ở máy: `173943e` (chưa push).
+
+## 05/12/2026 – Đợt 1b: đọc cuộn dọc
+
+Lý do: trang đọc cũ chỉ có một canvas cho một ảnh (viết như công cụ sửa bản dịch), phải bấm từng trang; vị trí chữ dịch tính theo kích thước của đúng một ảnh đang hiện.
+
+Đã làm:
+- `components/LongStripReader.tsx` (mới): danh sách trang `<img loading="lazy">` qua proxy, mỗi trang tự tính vị trí chữ theo kích thước của nó; nhớ kích thước ảnh đã tải để đổi chế độ không lệch vị trí.
+- `components/overlayLayout.ts` (mới): `computeOverlayStyle(overlay, imageSize, displaySize)` tách từ hook, logic giữ nguyên; hook gọi lại hàm này.
+- `components/ReaderPage.tsx`: chế độ `strip`/`page` (lưu `readora-reader-layout`), hàng đợi dịch theo trang đang xem, job dịch nền của chế độ từng trang bỏ qua trang đã dịch, nút trang trước/sau ở thanh dưới cuộn tới trang kề bên, phần cuối chương.
+
+Kiểm tra (dev server ở máy, chương 21 Solo Leveling, 44 trang):
+- Cuộn tới trang 5: trang 1, 2, 5 đã có chữ dịch, trang 6 đang dịch, các trang xa chưa bị gọi Lens.
+- Đổi sang từng trang ở trang 8 và 20: canvas đúng kích thước trang đó (720×2073, 720×2275); đổi lại cuộn dọc giữ đúng trang 8 và 20.
+- Mốc thời gian (dev): gọi `/api/fetch-manga` lúc 2,9 s, ảnh trang 1 lúc 3,8 s, Lens lúc 4,0 s, dịch xong trang 1 khoảng 6,7 s.
+- Giao diện điện thoại 375 px: ảnh vừa khung, ô "1 / 44 · Sửa trang này" và nhãn "Đang dịch…" hiện đúng.
+- `tsc` pass; 2 file mới 0 lỗi lint; `ReaderPage.tsx` không thêm lỗi mới (chỉ đổi vị trí báo một lỗi `set-state-in-effect` có sẵn).
+
+Ghi chú:
+- Dev server chạy lâu (từ 07:29) bị treo, `/api/fetch-manga` không trả lời; đã tắt và chạy lại. Chưa rõ nguyên nhân (có nhiều tiến trình Chrome con của Puppeteer lúc đó).

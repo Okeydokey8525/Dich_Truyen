@@ -1,6 +1,6 @@
 'use client'
 
-import { Suspense, useEffect, useRef, useState } from 'react'
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import Image from 'next/image'
@@ -19,6 +19,7 @@ import {
   Search,
 } from 'lucide-react'
 import PreviewCanvas from '@/components/PreviewCanvas'
+import LongStripReader, { type StripPageStatus } from '@/components/LongStripReader'
 import TranslationHistory, { type TranslationHistoryItem } from '@/components/TranslationHistory'
 import TranslationGlossaryManager, { type TranslationGlossary } from '@/components/TranslationGlossary'
 import UploadPanel from '@/components/UploadPanel'
@@ -66,6 +67,7 @@ function ReaderPageContent() {
     handleUpload,
     hoveredOverlayId,
     images,
+    overlaysByImage,
     isDragging,
     isProcessing,
     isSelecting,
@@ -133,6 +135,20 @@ function ReaderPageContent() {
   } | null>(null)
   const autoTranslateImageRef = useRef<((targetImage?: UploadedImage) => Promise<boolean>) | null>(null)
   const pageActiveRef = useRef(false)
+  // Cách hiển thị chương: 'strip' = cuộn dọc mọi trang (mặc định, như web truyện thường thấy);
+  // 'page' = từng trang trên canvas, dùng khi cần quét vùng hoặc sửa bản dịch bằng tay.
+  // Trang đọc chỉ render ở client (useSearchParams trong Suspense) nên đọc localStorage ở đây an toàn.
+  const [readerLayout, setReaderLayout] = useState<'strip' | 'page'>(() =>
+    typeof window !== 'undefined' && window.localStorage.getItem('readora-reader-layout') === 'page' ? 'page' : 'strip')
+  const [canLoadMoreImages, setCanLoadMoreImages] = useState(false)
+  const [stripIndex, setStripIndex] = useState(0)
+  const [stripScrollRequest, setStripScrollRequest] = useState<{ index: number; nonce: number; behavior?: ScrollBehavior } | null>(null)
+  const [pageStatus, setPageStatus] = useState<Record<string, StripPageStatus>>({})
+  const [stripQueueTick, setStripQueueTick] = useState(0)
+  // Trang đã được đưa vào dịch tự động (dùng chung cho cả hai chế độ) để đổi chế độ
+  // không làm quét lại trang đã dịch.
+  const attemptedPageIdsRef = useRef(new Set<string>())
+  const stripBusyRef = useRef(false)
   const [textUrl, setTextUrl] = useState('')
   const [textChapterTitle, setTextChapterTitle] = useState('')
   const [isFetchingTextUrl, setIsFetchingTextUrl] = useState(false)
@@ -278,9 +294,18 @@ function ReaderPageContent() {
   }, [])
 
   useEffect(() => {
-    if (!hasMounted) return
+    if (!hasMounted || readerLayout !== 'page') return
     window.scrollTo({ top: 0, left: 0, behavior: 'auto' })
-  }, [currentIndex, hasMounted])
+  }, [currentIndex, hasMounted, readerLayout])
+
+  // Chương mới (ảnh đầu đổi) ở chế độ cuộn dọc: quay về đầu chương.
+  const firstImageId = images[0]?.id
+  useEffect(() => {
+    if (!hasMounted || readerLayout !== 'strip' || !firstImageId) return
+    // LongStripReader tự báo lại trang đang xem (về 0) khi ảnh đầu đổi.
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- chỉ chạy khi sang chương khác
+  }, [firstImageId, hasMounted])
 
   useEffect(() => {
     if (translatorMode !== 'image' || !images[currentIndex]) return
@@ -372,16 +397,18 @@ function ReaderPageContent() {
     if (autoImageProcessStage === 'scan') {
       if (!pageActiveRef.current) return
       setAutoImageProcessStage('idle')
+      // Cuộn dọc: không dịch dồn cả chương; hàng đợi bên dưới dịch theo trang đang xem.
+      if (readerLayout === 'strip') return
       setBackgroundTranslationJob({
         nextIndex: currentIndex,
         endIndex: images.length - 1,
         returnIndex: currentIndex,
       })
     }
-  }, [autoImageProcessStage, currentIndex, images.length, isFetchingUrl, isProcessing, mergeImages, mergeImagesEnabled, scanWithGGLens])
+  }, [autoImageProcessStage, currentIndex, images.length, isFetchingUrl, isProcessing, mergeImages, mergeImagesEnabled, readerLayout, scanWithGGLens])
 
   useEffect(() => {
-    if (!pageActiveRef.current || !backgroundTranslationJob || isFetchingUrl || isProcessing || images.length === 0) return
+    if (!pageActiveRef.current || !backgroundTranslationJob || isFetchingUrl || isProcessing || stripBusyRef.current || images.length === 0) return
 
     if (backgroundTranslationJob.nextIndex > backgroundTranslationJob.endIndex) {
       setBackgroundTranslationJob(null)
@@ -395,6 +422,15 @@ function ReaderPageContent() {
       return
     }
 
+    // Trang đã dịch ở chế độ cuộn dọc thì bỏ qua, không quét lại.
+    if (attemptedPageIdsRef.current.has(targetImage.id)) {
+      setBackgroundTranslationJob((job) => job ? { ...job, nextIndex: job.nextIndex + 1 } : null)
+      return
+    }
+    attemptedPageIdsRef.current.add(targetImage.id)
+    stripBusyRef.current = true
+    setPageStatus((status) => ({ ...status, [targetImage.id]: 'translating' }))
+
     void scanWithGGLens(true, targetImage).then(() => {
       if (!pageActiveRef.current) return
       // Khi bật Ghép ảnh, mỗi ảnh vừa dịch xong sẽ tự cập nhật bản ghép
@@ -407,8 +443,79 @@ function ReaderPageContent() {
       if (!pageActiveRef.current) return
       setBackgroundTranslationJob(null)
       showToast('Dịch nền bị dừng do một ảnh xử lý thất bại.', 'error')
+    }).finally(() => {
+      stripBusyRef.current = false
+      setPageStatus((status) => ({ ...status, [targetImage.id]: 'done' }))
+      setStripQueueTick((tick) => tick + 1)
     })
-  }, [backgroundTranslationJob, images, isFetchingUrl, isProcessing, scanWithGGLens])
+  }, [backgroundTranslationJob, images, isFetchingUrl, isProcessing, scanWithGGLens, stripQueueTick])
+
+  // Hàng đợi dịch của chế độ cuộn dọc: chỉ dịch trang đang đọc và 2 trang kế tiếp,
+  // lần lượt từng trang. Đỡ tốn lượt gọi Lens/Google hơn dịch dồn cả chương.
+  useEffect(() => {
+    if (readerLayout !== 'strip' || !pageActiveRef.current || autoImageProcessStage !== 'idle') return
+    if (isFetchingUrl || isProcessing || stripBusyRef.current || images.length === 0) return
+    const target = [stripIndex, stripIndex + 1, stripIndex + 2]
+      .map((index) => images[index])
+      .find((image) => image && !attemptedPageIdsRef.current.has(image.id))
+    if (!target) return
+
+    attemptedPageIdsRef.current.add(target.id)
+    stripBusyRef.current = true
+    setPageStatus((status) => ({ ...status, [target.id]: 'translating' }))
+    void scanWithGGLens(true, target)
+      .catch((error) => console.error('Strip translation failed:', error))
+      .finally(() => {
+        stripBusyRef.current = false
+        setPageStatus((status) => ({ ...status, [target.id]: 'done' }))
+        setStripQueueTick((tick) => tick + 1)
+      })
+  }, [autoImageProcessStage, images, isFetchingUrl, isProcessing, readerLayout, scanWithGGLens, stripIndex, stripQueueTick])
+
+  const switchReaderLayout = (layout: 'strip' | 'page') => {
+    if (layout === readerLayout) return
+    window.localStorage.setItem('readora-reader-layout', layout)
+    setReaderLayout(layout)
+    if (layout === 'page') {
+      const index = Math.min(stripIndex, Math.max(0, images.length - 1))
+      setCurrentIndex(index)
+      if (images[index]) {
+        window.requestAnimationFrame(() => drawImage(images[index].url))
+        // Giữ cách cũ của chế độ từng trang: dịch nền tới cuối chương (bỏ qua trang đã dịch).
+        setBackgroundTranslationJob({ nextIndex: index, endIndex: images.length - 1, returnIndex: index })
+      }
+      return
+    }
+    // Sang cuộn dọc: dừng job dịch dồn (trang đang dịch dở vẫn chạy xong), cuộn tới trang đang xem.
+    setBackgroundTranslationJob(null)
+    setStripIndex(currentIndex)
+    window.requestAnimationFrame(() => requestStripScroll(currentIndex, 'auto'))
+  }
+
+  // nonce tăng dần để bấm cùng một trang hai lần vẫn cuộn lại.
+  const requestStripScroll = (index: number, behavior?: ScrollBehavior) =>
+    setStripScrollRequest((previous) => ({ index, nonce: (previous?.nonce ?? 0) + 1, behavior }))
+
+  const handleStripVisibleIndex = useCallback((index: number) => setStripIndex(index), [])
+
+  // Nút trang trước/sau ở thanh dưới: cuộn dọc thì cuộn tới trang kề bên.
+  const goToAdjacentPage = (direction: -1 | 1) => {
+    if (readerLayout === 'page') {
+      changeReaderPage(direction)
+      return
+    }
+    const nextIndex = stripIndex + direction
+    if (nextIndex >= images.length) {
+      if (lazyBatchRef.current?.hasMore && !lazyBatchRef.current.chapterSize) void loadNextImageBatch()
+      else if (webtoonChapter) void navigateWebtoonChapter(1)
+      return
+    }
+    if (nextIndex < 0) {
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+      return
+    }
+    requestStripScroll(nextIndex)
+  }
 
   const saveGlossary = (entries: TranslationGlossary) => {
     const baseText = glossaryBaseTextRef.current || textOutput
@@ -445,6 +552,7 @@ function ReaderPageContent() {
       const data = await response.json()
       if (!response.ok || !data.success || !Array.isArray(data.images) || data.images.length === 0) {
         batch.hasMore = false
+        setCanLoadMoreImages(false)
         return false
       }
       const newImages = (data.images as string[]).map((url, index) => ({
@@ -455,6 +563,7 @@ function ReaderPageContent() {
       setImages((prev: any[]) => [...prev, ...newImages])
       batch.nextStart += newImages.length
       batch.hasMore = data.hasMore !== false && newImages.length === batchSize
+      setCanLoadMoreImages(batch.hasMore && !batch.chapterSize)
       setCurrentIndex(firstNewIndex)
       drawImage(newImages[0].url)
       setAutoImageProcessStage('merge')
@@ -586,6 +695,7 @@ function ReaderPageContent() {
         lazyBatchRef.current = data.hasMore
           ? { url: requestedUrl, nextStart: newImages.length, hasMore: true, loading: false, chapterSize: isHentaiEraGallery ? 50 : undefined, batchSize: isRawkumaChapter ? 50 : undefined }
           : null
+        setCanLoadMoreImages(Boolean(data.hasMore) && !isHentaiEraGallery)
 
         setImages((prev: any[]) =>
           replaceImages ? newImages : [...prev, ...newImages],
@@ -641,6 +751,7 @@ function ReaderPageContent() {
         setCurrentIndex(0)
         drawImage(mappedImages[0].url)
         lazyBatchRef.current = { url: webtoonChapter.parsedUrl.toString(), nextStart: start + mappedImages.length, hasMore: data.hasMore === true, loading: false, chapterSize: 50 }
+        setCanLoadMoreImages(false)
         setAutoImageProcessStage('merge')
       } finally {
         setIsFetchingUrl(false)
@@ -984,7 +1095,29 @@ function ReaderPageContent() {
               {readerMangaId ? <Link href={`/manga/${readerMangaId}`} className="hover:text-white">Mục lục</Link> : <button type="button" onClick={() => window.history.back()} className="hover:text-white">Mục lục</button>}
               <button type="button" onClick={() => void navigateWebtoonChapter(1)} className="justify-self-end hover:text-white">Chap sau ›</button>
             </div>
+            {translatorMode === 'image' && (
+              <div className="mt-3 flex flex-wrap items-center justify-center gap-2 text-xs">
+                <div role="group" aria-label="Cách hiển thị chương" className="inline-flex rounded-full bg-[#242424] p-1">
+                  <button type="button" aria-pressed={readerLayout === 'strip'} onClick={() => switchReaderLayout('strip')} className={`rounded-full px-4 py-1.5 font-semibold transition ${readerLayout === 'strip' ? 'bg-white text-black' : 'text-zinc-300 hover:text-white'}`}>
+                    Cuộn dọc
+                  </button>
+                  <button type="button" aria-pressed={readerLayout === 'page'} onClick={() => switchReaderLayout('page')} className={`rounded-full px-4 py-1.5 font-semibold transition ${readerLayout === 'page' ? 'bg-white text-black' : 'text-zinc-300 hover:text-white'}`}>
+                    Từng trang · sửa bản dịch
+                  </button>
+                </div>
+              </div>
+            )}
           </section>
+
+          {translatorMode === 'image' && readerLayout === 'strip' && images.length > 0 && (
+            <div className="fixed right-3 top-3 z-40 flex items-center gap-1 rounded-full bg-black/75 p-1 pl-3 text-xs font-medium text-zinc-100 shadow-lg backdrop-blur">
+              <span aria-live="polite">{Math.min(stripIndex + 1, images.length)} / {images.length}</span>
+              {/* Nút luôn nằm trên màn hình nên mở đúng trang đang đọc (nút ở đầu chương thì phải cuộn lên trang 1). */}
+              <button type="button" onClick={() => switchReaderLayout('page')} className="rounded-full bg-white/10 px-2.5 py-1 font-semibold hover:bg-white/20">
+                Sửa trang này
+              </button>
+            </div>
+          )}
 
           <div className="hidden">
             <div
@@ -1157,6 +1290,35 @@ function ReaderPageContent() {
               </div>
 
               <div className="min-w-0 space-y-6 xl:space-y-8">
+                {readerLayout === 'strip' ? (
+                  <LongStripReader
+                    images={images}
+                    overlaysByImage={overlaysByImage}
+                    pageStatus={pageStatus}
+                    onVisibleIndexChange={handleStripVisibleIndex}
+                    scrollRequest={stripScrollRequest}
+                    footer={images.length > 0 && !isFetchingUrl ? (
+                      <div className="mt-6 rounded-2xl bg-[#242424] px-4 py-6 text-center">
+                        {canLoadMoreImages ? (
+                          <button type="button" onClick={() => void loadNextImageBatch()} className="rounded-xl bg-white px-5 py-2 text-sm font-semibold text-black hover:bg-zinc-200">
+                            Tải thêm ảnh
+                          </button>
+                        ) : (
+                          <>
+                            <p className="text-sm text-zinc-400">
+                              Hết {mangaDexNavigation?.chapter || readerChapter ? `chương ${mangaDexNavigation?.chapter || readerChapter}` : 'chương'}
+                            </p>
+                            <div className="mt-4 grid grid-cols-3 items-center gap-2 text-sm font-semibold">
+                              <button type="button" onClick={() => void navigateWebtoonChapter(-1)} className="rounded-xl bg-zinc-800 px-3 py-2 text-zinc-100 hover:bg-zinc-700">‹ Chap trước</button>
+                              {readerMangaId ? <Link href={`/manga/${readerMangaId}`} className="rounded-xl bg-zinc-800 px-3 py-2 text-zinc-100 hover:bg-zinc-700">Mục lục</Link> : <button type="button" onClick={() => window.history.back()} className="rounded-xl bg-zinc-800 px-3 py-2 text-zinc-100 hover:bg-zinc-700">Mục lục</button>}
+                              <button type="button" onClick={() => void navigateWebtoonChapter(1)} className="rounded-xl bg-white px-3 py-2 text-black hover:bg-zinc-200">Chap sau ›</button>
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    ) : null}
+                  />
+                ) : (
                 <PreviewCanvas
                   imagesLength={images.length}
                   theme={theme}
@@ -1204,6 +1366,7 @@ function ReaderPageContent() {
                     getOverlayEditorStyle
                   }
                 />
+                )}
                 <ImageControlBar
                   mangaUrl={mangaUrl}
                   onMangaUrlChange={setMangaUrl}
@@ -1221,8 +1384,8 @@ function ReaderPageContent() {
                   onSourceLanguageChange={setSourceLanguage}
                   onTargetLanguageChange={setTargetLanguage}
                   theme={theme}
-                  onPreviousPage={() => changeReaderPage(-1)}
-                  onNextPage={() => changeReaderPage(1)}
+                  onPreviousPage={() => goToAdjacentPage(-1)}
+                  onNextPage={() => goToAdjacentPage(1)}
                   manualScanEnabled={manualScanEnabled}
                   onManualScanToggle={toggleManualScan}
                   mergeImagesEnabled={mergeImagesEnabled}
