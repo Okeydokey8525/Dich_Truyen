@@ -176,3 +176,31 @@ Số đo từ máy Lương (curl / node, đo 2 lần, lần đầu có khởi đ
 - `/models/comic-text-detector.onnx` vẫn 404 trên Vercel (đúng như dự kiến, `.vercelignore`).
 - Bộ nhớ dịch trên Vercel đọc được bản có sẵn trong repo nhưng không ghi thêm được (thư mục chỉ đọc) → Đợt 4.
 - Chưa đo PageSpeed.
+
+## 05/12/2026 – Đợt 4A: bộ nhớ dịch dùng chung + dịch cả trang một request
+
+Đã làm:
+- `lib/sharedStore.ts` (mới): gọi Upstash Redis REST `/pipeline` bằng `fetch` (MGET; SET EX, tùy chọn NX). Đọc `KV_REST_API_URL` / `KV_REST_API_TOKEN` (tên mặc định của tích hợp Upstash trên Vercel) hoặc `UPSTASH_REDIS_REST_*`. Chờ tối đa 1,5 s; lỗi thì bỏ qua kho 60 s.
+- `lib/translationMemory.ts`: tra kho trước rồi tới file `data/translation-memory.json`; có kho thì ghi kho (khóa `tm:v1:<nguồn>:<đích>:<sha1 câu>`, hạn 180 ngày), không ghi file; trên Vercel không có kho thì cũng không cố ghi file.
+- `/api/translate-text`: thêm dạng `{ texts: [...], imageTranslation: true }` → `{ results: [...] }` (tối đa 60 câu, mỗi câu ≤ 1.000 ký tự): một lệnh MGET cho cả trang, dịch câu thiếu song song 4 câu, ghi kho một lần. Dạng cũ một câu giữ nguyên.
+- `useMangaTranslator`: `translateGGResults` gửi cả trang một request (`prefetchPageTranslations`), câu lỗi mới dịch lại từng câu như cũ.
+- Vercel: Lương tạo kho Upstash Free `readora-cache` (vùng iad1, đọc thêm sin1) và gắn vào project `dich-truyen` (Production + Preview).
+
+Kiểm tra ở máy (Redis giả theo kiểu Upstash):
+- Không có kho: trang 4 câu mới 1,3 s; mở lại 0,04–0,08 s (từ file).
+- Có kho: câu mới ghi vào kho (hạn 15.552.000 s), file không đổi; mở lại 0,07 s từ kho; câu chỉ có trong file vẫn tìm thấy.
+- Kho trả lỗi 500: vẫn dịch bình thường (1,5–2,5 s/trang), không treo.
+- Trang đọc chương 46: mỗi trang 1 request (1, 5, 16 câu), 22 ô dịch + 22 miếng vá như trước.
+- `tsc` pass; lint `useMangaTranslator.ts` 3 lỗi / 7 cảnh báo như cũ, 3 file còn lại 0 lỗi.
+
+Số đo trên Vercel (https://dich-truyen-nu.vercel.app, đo từ máy Lương):
+
+| | Lần 1 (câu mới) | Lần 2–3 (đã có trong kho) |
+|---|---|---|
+| `/api/translate-text` một trang 3–4 câu | 1,8–2,4 s | 0,3–1,1 s |
+| Trang đọc chương 46, request dịch trang 1 câu / 5 câu | 1,9 s / 1,4 s | 0,5 s / 0,3 s |
+| Trang đọc: từ lúc mở tới khi trang đầu có chữ dịch | 7,3 s | 3,4 s |
+
+- Lần 2–3 mọi câu trả `translation-memory`; Vercel không ghi được file nên đây là từ kho Redis.
+- Phần còn lại của 3,4 s chủ yếu là tải ảnh + Google Lens đọc chữ → đợt 4B (cache cả trang) bỏ được bước Lens.
+- Chất lượng: "Hold the line!" → "Giữ đường dây!" (dịch sai nghĩa, do Google; ghi lại để xem ở đợt font/chất lượng).
