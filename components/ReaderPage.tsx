@@ -27,7 +27,11 @@ import ImageControlBar from '@/components/ChapterImageControlBar'
 import TextTranslatePanel from '@/components/TextTranslatePanel'
 import useMangaTranslator from '@/components/useMangaTranslator'
 import ReadoraHeader from '@/components/ReadoraHeaderWithSources'
-import type { UploadedImage } from '@/components/types'
+import type { TranslationOverlay, UploadedImage } from '@/components/types'
+
+// Dùng khi bật "Xem bản gốc": ẩn chữ dịch và miếng vá nhưng vẫn giữ nguyên bản dịch đã có.
+const NO_OVERLAYS: TranslationOverlay[] = []
+const NO_OVERLAYS_BY_IMAGE: Record<string, TranslationOverlay[]> = {}
 import { createReadoraJobId, getReadoraRequestHeaders } from '@/lib/clientRequestIdentity'
 import { trackEvent } from '@/lib/analytics'
 
@@ -142,6 +146,8 @@ function ReaderPageContent() {
   const [readerLayout, setReaderLayout] = useState<'strip' | 'page'>(() =>
     typeof window !== 'undefined' && window.localStorage.getItem('readora-reader-layout') === 'page' ? 'page' : 'strip')
   const [canLoadMoreImages, setCanLoadMoreImages] = useState(false)
+  // true = xem ảnh gốc (ẩn lớp dịch); việc dịch vẫn chạy ngầm để bật lại là có ngay.
+  const [showOriginal, setShowOriginal] = useState(false)
   const [stripIndex, setStripIndex] = useState(0)
   const [stripScrollRequest, setStripScrollRequest] = useState<{ index: number; nonce: number; behavior?: ScrollBehavior } | null>(null)
   const [pageStatus, setPageStatus] = useState<Record<string, StripPageStatus>>({})
@@ -1106,6 +1112,14 @@ function ReaderPageContent() {
                     Từng trang · sửa bản dịch
                   </button>
                 </div>
+                <button
+                  type="button"
+                  aria-pressed={showOriginal}
+                  onClick={() => setShowOriginal((value) => !value)}
+                  className={`rounded-full px-4 py-2 font-semibold transition ${showOriginal ? 'bg-amber-300 text-black hover:bg-amber-200' : 'bg-[#242424] text-zinc-300 hover:text-white'}`}
+                >
+                  {showOriginal ? 'Đang xem bản gốc · bật bản dịch' : 'Xem bản gốc'}
+                </button>
               </div>
             )}
           </section>
@@ -1113,6 +1127,14 @@ function ReaderPageContent() {
           {translatorMode === 'image' && readerLayout === 'strip' && images.length > 0 && (
             <div className="fixed right-3 top-3 z-40 flex items-center gap-1 rounded-full bg-black/75 p-1 pl-3 text-xs font-medium text-zinc-100 shadow-lg backdrop-blur">
               <span aria-live="polite">{Math.min(stripIndex + 1, images.length)} / {images.length}</span>
+              <button
+                type="button"
+                aria-pressed={showOriginal}
+                onClick={() => setShowOriginal((value) => !value)}
+                className={`rounded-full px-2.5 py-1 font-semibold ${showOriginal ? 'bg-amber-300 text-black hover:bg-amber-200' : 'bg-white/10 hover:bg-white/20'}`}
+              >
+                {showOriginal ? 'Bản dịch' : 'Bản gốc'}
+              </button>
               {/* Nút luôn nằm trên màn hình nên mở đúng trang đang đọc (nút ở đầu chương thì phải cuộn lên trang 1). */}
               <button type="button" onClick={() => switchReaderLayout('page')} className="rounded-full bg-white/10 px-2.5 py-1 font-semibold hover:bg-white/20">
                 Sửa trang này
@@ -1294,7 +1316,7 @@ function ReaderPageContent() {
                 {readerLayout === 'strip' ? (
                   <LongStripReader
                     images={images}
-                    overlaysByImage={overlaysByImage}
+                    overlaysByImage={showOriginal ? NO_OVERLAYS_BY_IMAGE : overlaysByImage}
                     pageStatus={pageStatus}
                     onVisibleIndexChange={handleStripVisibleIndex}
                     scrollRequest={stripScrollRequest}
@@ -1324,7 +1346,7 @@ function ReaderPageContent() {
                   imagesLength={images.length}
                   theme={theme}
                   canvasRef={canvasRef}
-                  currentOverlays={currentOverlays}
+                  currentOverlays={showOriginal ? NO_OVERLAYS : currentOverlays}
                   activeEditorRegion={activeEditorRegion}
                   activeOverlayId={activeOverlayId}
                   editorSentence={editorSentence}

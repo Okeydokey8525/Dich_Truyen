@@ -143,3 +143,16 @@ Còn thấy:
 - Vòng trang trí dính liền chữ (vòng quanh số "46") bị xóa theo.
 - Chữ gốc sát viền gai: phần gai ở đáy bóng bị làm mềm.
 - Chưa thử trang nền tối thật và nền chấm tram dày.
+
+## 05/12/2026 – Đợt 2B (phần 3): nút xem bản gốc (mục 2.5)
+
+Đã làm (`components/ReaderPage.tsx`):
+- Trạng thái `showOriginal`: bật thì truyền danh sách ô dịch rỗng cho `LongStripReader` / `PreviewCanvas`, nên chữ dịch và miếng vá biến mất; bản dịch đã có không bị xóa, việc dịch các trang kế vẫn chạy ngầm.
+- Nút "Xem bản gốc" cạnh nút chọn chế độ ở đầu chương (cả hai chế độ); khi bật đổi thành "Đang xem bản gốc · bật bản dịch" (màu vàng).
+- Nút "Bản gốc" / "Bản dịch" trong ô nổi "x / y · Sửa trang này" (cuộn dọc) để đổi ngay chỗ đang đọc.
+- Không lưu vào máy: mở chương mới luôn hiện bản dịch.
+
+Kiểm tra (chương 46, Chrome ẩn chụp tự động):
+- Cuộn dọc: 27 ô dịch + 27 miếng vá → bấm "Bản gốc" còn 0 / 0, chữ Hebrew gốc hiện lại → bấm "Bản dịch" về 27 / 27.
+- Từng trang: 5 miếng vá → 0 khi bật bản gốc.
+- `tsc` pass; lint `ReaderPage.tsx` 13 lỗi / 9 cảnh báo, bằng trước khi sửa.

@@ -63,7 +63,7 @@ Kết quả: trang 3 bóng thoại 7,6–9,2 s → 0,9–1,4 s (câu mới), ~0,
 2. Font truyện tranh có dấu tiếng Việt, nhúng vào web. **Lương chọn từ bảng xem thử.**
 3. Cỡ chữ tối thiểu: **chưa chốt**. Hướng nghiên cứu: cỡ chữ tính theo kích thước ô và độ phân giải ảnh, không dùng một con số cố định; ô quá nhỏ thì cho nới khung.
 4. [x] Xóa nét chữ gốc bằng mask + inpainting nhẹ. **(đã duyệt)** Làm bằng xử lý ảnh trên trình duyệt, không cần model (`components/textEraser.ts`): phân loại nền phẳng / chuyển màu / phức tạp trên dải viền quanh chữ, tách nét chữ bằng ngưỡng kép, tô lại bằng màu lan từ nền xung quanh; kết quả là "miếng vá" PNG đặt dưới chữ dịch.
-5. Nút "Xem bản gốc / bản dịch". **(đã duyệt)**
+5. [x] Nút "Xem bản gốc / bản dịch". **(đã duyệt)** Nút ở đầu chương (cả hai chế độ) và trong ô nổi "x / y" (cuộn dọc); chỉ ẩn lớp chữ dịch + miếng vá, bản dịch vẫn giữ và vẫn dịch ngầm.
 
 ### Đợt 3 – Model riêng (song song, trong `readora-lab`)
 YOLO-seg 2 lớp `bubble`, `text_free`; huấn luyện Kaggle; xuất ONNX < 15 MB; so với comic-text-detector bằng số đo, thắng mới thay.
