@@ -44,7 +44,7 @@ The app loads `/models/comic-text-detector.onnx` (90 MB) and `/models/manga_pane
 The `next.config.ts` COOP/COEP headers (`same-origin` / `credentialless`) are required for WASM threads used by onnxruntime; don't remove them.
 
 **Translation providers:**
-- Server: `/api/translate-text` (streams results; providers `google-translate-api-x`, `google-translate-web`, `dictionary-minhqnd`, `translation-memory`). With `imageTranslation: true` (one request per speech bubble, 3 in parallel from the reader) it goes translation memory → api-x → Puppeteer web only on error; the Puppeteer path is serialized through one global queue (~2.5 s/text), so never make it the first choice. `/api/auto-translate` also exists. These routes use `lib/googleTranslate.ts` (`google-translate-api-x` with fallback), `lib/googleTranslateWeb.ts` (Puppeteer-scraped Google Translate), `lib/dictionary.ts` (term lookup + Vietnamese term verification), and `lib/translationMemory.ts` (JSON cache at `data/translation-memory.json`, keyed by `[source, target, NFKC-normalized text]`, writes serialized through a queue).
+- Server: `/api/translate-text` (streams results; providers `google-translate-api-x`, `google-translate-web`, `dictionary-minhqnd`, `translation-memory`). With `imageTranslation: true` (one request per speech bubble, 3 in parallel from the reader) it goes translation memory → api-x → Puppeteer web only on error; the Puppeteer path is serialized through one global queue (~2.5 s/text), so never make it the first choice. `/api/auto-translate` also exists. These routes use `lib/googleTranslate.ts` (`google-translate-api-x` with fallback), `lib/googleTranslateWeb.ts` (Puppeteer-scraped Google Translate), `lib/dictionary.ts` (term lookup + Vietnamese term verification), and `lib/translationMemory.ts` (sentence memory: shared Upstash Redis via `lib/sharedStore.ts` first, keys `tm:v1:<src>:<tgt>:<sha1>` with 180-day TTL; then the seed JSON `data/translation-memory.json`, which is only written locally when no Redis is configured). The reader sends a whole page in one request: `{ texts: [...], imageTranslation: true }` → `{ results: [...] }`.
 - Client: `components/client*Translate*.ts` — Google from browser, Chrome built-in Translator API, and `@huggingface/transformers` pipelines (Hachimi, EnViT5) running in the browser.
 
 **Manga sources:**
@@ -61,7 +61,7 @@ Path alias: `@/*` → repo root.
 
 ## Environment variables
 
-`PAYOS_CLIENT_ID`, `PAYOS_API_KEY`, `PAYOS_CHECKSUM_KEY` (support/donation route), `NEXT_PUBLIC_SITE_URL`, `PUPPETEER_EXECUTABLE_PATH` (optional), `VERCEL` (set by the platform). `.env*` files are gitignored.
+`PAYOS_CLIENT_ID`, `PAYOS_API_KEY`, `PAYOS_CHECKSUM_KEY` (support/donation route), `KV_REST_API_URL` + `KV_REST_API_TOKEN` (or `UPSTASH_REDIS_REST_URL/TOKEN`; Upstash Redis shared cache, optional — without them the app behaves as before), `NEXT_PUBLIC_SITE_URL`, `PUPPETEER_EXECUTABLE_PATH` (optional), `VERCEL` (set by the platform). `.env*` files are gitignored.
 
 ## Deployment
 
