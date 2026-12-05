@@ -67,12 +67,12 @@ export default function ChapterImageControlBar({
           {!hasChapterMenu && <button type="button" onClick={() => setUrlExpanded((value) => !value)} aria-label="Mở rộng ô URL" className={'inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ' + button}><Search className="h-4 w-4" /></button>}
           {hasChapterMenu ? (
             <div className="relative min-w-0 flex-1">
-              <button type="button" onClick={() => setChapterMenuOpen((open) => !open)} aria-expanded={chapterMenuOpen} aria-label="Chọn chapter" className={'flex h-10 w-full items-center justify-between rounded-xl border px-3 text-left text-sm outline-none ' + field}>
-                <span className="min-w-0 truncate">{chapterList.find((chapter) => chapter.id === currentChapterId)?.chapter ? 'Chap ' + chapterList.find((chapter) => chapter.id === currentChapterId)?.chapter + (chapterList.find((chapter) => chapter.id === currentChapterId)?.title ? ' — ' + chapterList.find((chapter) => chapter.id === currentChapterId)?.title : '') : 'Chọn chapter'}</span>
+              <button type="button" onClick={() => setChapterMenuOpen((open) => !open)} aria-expanded={chapterMenuOpen} aria-label="Chọn chương" className={'flex h-10 w-full items-center justify-between rounded-xl border px-3 text-left text-sm outline-none ' + field}>
+                <span className="min-w-0 truncate">{chapterList.find((chapter) => chapter.id === currentChapterId)?.chapter ? 'Chương ' + chapterList.find((chapter) => chapter.id === currentChapterId)?.chapter + (chapterList.find((chapter) => chapter.id === currentChapterId)?.title ? ' — ' + chapterList.find((chapter) => chapter.id === currentChapterId)?.title : '') : 'Chọn chương'}</span>
                 <ChevronDown className="ml-2 h-4 w-4 shrink-0 text-zinc-400" />
               </button>
               {chapterMenuOpen && <div className={'absolute bottom-full left-0 right-0 z-[60] mb-1 max-h-64 overflow-y-auto rounded-xl border p-1 shadow-2xl ' + (dark ? 'border-zinc-700 bg-zinc-950' : 'border-zinc-300 bg-white')}>
-                {chapterList.map((chapter) => <button key={chapter.id} type="button" onClick={() => { selectChapter(chapter.id); setChapterMenuOpen(false) }} className={'block w-full truncate rounded-lg px-3 py-2 text-left text-sm ' + (chapter.id === currentChapterId ? (dark ? 'bg-zinc-700 text-white' : 'bg-zinc-200 text-black') : (dark ? 'text-zinc-200 hover:bg-zinc-800' : 'text-zinc-800 hover:bg-zinc-100'))}>Chap {chapter.chapter}{chapter.title ? ' — ' + chapter.title : ''}</button>)}
+                {chapterList.map((chapter) => <button key={chapter.id} type="button" onClick={() => { selectChapter(chapter.id); setChapterMenuOpen(false) }} className={'block w-full truncate rounded-lg px-3 py-2 text-left text-sm ' + (chapter.id === currentChapterId ? (dark ? 'bg-zinc-700 text-white' : 'bg-zinc-200 text-black') : (dark ? 'text-zinc-200 hover:bg-zinc-800' : 'text-zinc-800 hover:bg-zinc-100'))}>Chương {chapter.chapter}{chapter.title ? ' — ' + chapter.title : ''}</button>)}
               </div>}
             </div>
           ) : (

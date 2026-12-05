@@ -4,6 +4,8 @@ import Link from 'next/link'
 import { ArrowRight, Bell, BookOpen, LoaderCircle, RefreshCw, Search } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import ReadoraHeader from '@/components/ReadoraHeaderWithSources'
+import MangaDescription from '@/components/MangaDescription'
+import { languageName, statusName, tagName } from '@/lib/viLabels'
 
 type Chapter = { id: string; chapter: string; title: string; volume: string | null; language: string | null; pages: number; url?: string }
 type Manga = { id: string; title: string; description: string; cover: string | null; tags: string[]; year: number | null; status: string | null; source?: string; sourceUrl?: string }
@@ -70,28 +72,28 @@ export default function MangaDetailPage({ params }: { params: Promise<{ id: stri
 
         <section className="grid gap-8 sm:grid-cols-[240px_1fr] lg:grid-cols-[240px_1fr]">
           <div className="mx-auto h-fit w-full max-w-[240px] self-start overflow-hidden rounded-xl bg-[#222] shadow-lg shadow-black/20 sm:mx-0">
-            {manga.cover ? <img src={manga.cover} alt={manga.title} className="aspect-[3/4] w-full object-cover" /> : <div className="flex aspect-[3/4] items-center justify-center text-zinc-600">No cover</div>}
+            {manga.cover ? <img src={manga.cover} alt={manga.title} className="aspect-[3/4] w-full object-cover" /> : <div className="flex aspect-[3/4] items-center justify-center text-zinc-600">Chưa có ảnh bìa</div>}
           </div>
           <div className="self-center">
-            <p className="text-sm uppercase tracking-[0.25em] text-zinc-500">{manga.source === 'rawkuma' ? 'Rawkuma title' : 'MangaDex title'}</p>
+            <p className="text-sm uppercase tracking-[0.25em] text-zinc-500">{manga.source === 'rawkuma' ? 'Truyện từ Rawkuma' : 'Truyện từ MangaDex'}</p>
             <h1 className="mt-3 text-4xl font-black leading-tight text-zinc-100 sm:text-5xl">{manga.title}</h1>
-            <div className="mt-4 flex flex-wrap gap-2">{manga.tags.map((tag) => <span key={tag} className="rounded-full bg-[#292929] px-3 py-1 text-xs text-zinc-300">{tag}</span>)}</div>
+            <div className="mt-4 flex flex-wrap gap-2">{manga.tags.map((tag) => <span key={tag} className="rounded-full bg-[#292929] px-3 py-1 text-xs text-zinc-300">{tagName(tag)}</span>)}</div>
           </div>
           <div className="sm:col-span-2">
-            <p className="max-w-5xl whitespace-pre-line text-[15px] leading-7 text-zinc-400">{manga.description || 'Chưa có mô tả cho truyện này.'}</p>
-            <p className="mt-5 text-sm text-zinc-500">{manga.status || 'Không rõ trạng thái'}{manga.year ? ` · ${manga.year}` : ''} · {chapterCount} chapter</p>
+            <MangaDescription text={manga.description} />
+            <p className="mt-5 text-sm text-zinc-500">{statusName(manga.status)}{manga.year ? ` · năm ${manga.year}` : ''} · {chapterCount} chương</p>
           </div>
         </section>
 
         {chapters.length > 0 && <div className="mt-6 flex flex-wrap gap-3">
-          <Link href={readerHref(chapters[0], 0)} className="rounded-lg bg-[#8d89d8] px-5 py-3 text-sm font-bold text-[#171717] transition hover:bg-[#aaa6ed]">Đọc chap mới nhất</Link>
-          <Link href={readerHref(chapters[chapters.length - 1], chapters.length - 1)} className="rounded-lg border border-zinc-700 bg-[#242424] px-5 py-3 text-sm font-bold text-zinc-100 transition hover:border-[#8d89d8] hover:text-white">Đọc chap đầu tiên</Link>
+          <Link href={readerHref(chapters[0], 0)} className="rounded-lg bg-[#8d89d8] px-5 py-3 text-sm font-bold text-[#171717] transition hover:bg-[#aaa6ed]">Đọc chương mới nhất</Link>
+          <Link href={readerHref(chapters[chapters.length - 1], chapters.length - 1)} className="rounded-lg border border-zinc-700 bg-[#242424] px-5 py-3 text-sm font-bold text-zinc-100 transition hover:border-[#8d89d8] hover:text-white">Đọc chương đầu tiên</Link>
         </div>}
 
         <section className="mt-12">
-          <h2 className="mb-4 text-2xl font-black text-zinc-100">Danh sách chapter</h2>
+          <h2 className="mb-4 text-2xl font-black text-zinc-100">Danh sách chương</h2>
           <div className="overflow-hidden rounded-xl border border-zinc-800 bg-[#191919]">
-            {chapters.length === 0 ? <div className="p-5 text-sm text-zinc-500">Chưa có chapter phù hợp.</div> : chapters.map((chapter, chapterIndex) => { const previous = chapters[chapterIndex + 1]; const next = chapters[chapterIndex - 1]; const chapterUrl = chapter.url || `https://mangadex.org/chapter/${chapter.id}`; const readerQuery = `reader=1&manga=${encodeURIComponent(manga.id)}&chapter=${encodeURIComponent(chapter.chapter)}&title=${encodeURIComponent(chapter.title || '')}&url=${encodeURIComponent(chapterUrl)}${previous ? `&prevId=${encodeURIComponent(previous.id)}&prevChapter=${encodeURIComponent(previous.chapter)}&prevTitle=${encodeURIComponent(previous.title || '')}` : ''}${next ? `&nextId=${encodeURIComponent(next.id)}&nextChapter=${encodeURIComponent(next.chapter)}&nextTitle=${encodeURIComponent(next.title || '')}` : ''}`; return <Link key={chapter.id} href={`/?${readerQuery}`} className="flex items-center justify-between gap-4 border-b border-zinc-800 px-4 py-4 transition last:border-0 hover:bg-[#242424] sm:px-5"><span className="min-w-0"><span className="block font-bold text-zinc-200">Chapter {chapter.chapter}</span>{chapter.title && <span className="mt-1 block text-sm text-zinc-500">{chapter.title}</span>}</span><span className="shrink-0 text-xs text-zinc-600">{chapter.language || ''}{chapter.pages ? ` · ${chapter.pages} trang` : ''}</span></Link> })}
+            {chapters.length === 0 ? <div className="p-5 text-sm text-zinc-500">Chưa có chương đọc được.</div> : chapters.map((chapter, chapterIndex) => { const previous = chapters[chapterIndex + 1]; const next = chapters[chapterIndex - 1]; const chapterUrl = chapter.url || `https://mangadex.org/chapter/${chapter.id}`; const readerQuery = `reader=1&manga=${encodeURIComponent(manga.id)}&chapter=${encodeURIComponent(chapter.chapter)}&title=${encodeURIComponent(chapter.title || '')}&url=${encodeURIComponent(chapterUrl)}${previous ? `&prevId=${encodeURIComponent(previous.id)}&prevChapter=${encodeURIComponent(previous.chapter)}&prevTitle=${encodeURIComponent(previous.title || '')}` : ''}${next ? `&nextId=${encodeURIComponent(next.id)}&nextChapter=${encodeURIComponent(next.chapter)}&nextTitle=${encodeURIComponent(next.title || '')}` : ''}`; return <Link key={chapter.id} href={`/?${readerQuery}`} className="flex items-center justify-between gap-4 border-b border-zinc-800 px-4 py-4 transition last:border-0 hover:bg-[#242424] sm:px-5"><span className="min-w-0"><span className="block font-bold text-zinc-200">Chương {chapter.chapter}</span>{chapter.title && <span className="mt-1 block text-sm text-zinc-500">{chapter.title}</span>}</span><span className="shrink-0 text-xs text-zinc-600">{languageName(chapter.language)}{chapter.pages ? ` · ${chapter.pages} trang` : ''}</span></Link> })}
           </div>
         </section>
       </div>

@@ -65,6 +65,7 @@ const normalizeLatestChapter = (chapter: any, includedById: Map<string, any>, co
       return includedById.get(relation?.id)?.attributes?.name || relation?.attributes?.name || ''
     })(),
     publishedAt: chapter.attributes?.publishAt || null,
+    language: chapter.attributes?.translatedLanguage || null,
   }
 }
 

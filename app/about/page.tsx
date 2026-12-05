@@ -7,7 +7,7 @@ export default function AboutPage() {
       <div className="mx-auto w-full max-w-[1440px] px-4 pb-20 sm:px-8">
         <ReadoraHeader />
         <article className="mt-8 border-t border-zinc-800 pt-8 sm:mt-12 sm:pt-10">
-          <p className="text-sm font-semibold uppercase tracking-[0.28em] text-[#8d89d8]">About Redora</p>
+          <p className="text-sm font-semibold uppercase tracking-[0.28em] text-[#8d89d8]">Giới thiệu Readora</p>
           <h1 className="mt-3 font-sans text-4xl font-bold tracking-tight sm:text-5xl">Đọc và dịch dễ dàng hơn</h1>
           <p className="mt-5 max-w-3xl text-lg leading-8 text-zinc-400">Redora là nền tảng hỗ trợ đọc và dịch nội dung đa ngôn ngữ sang tiếng Việt, giúp người đọc tiếp cận các tác phẩm và tài liệu nước ngoài tự nhiên, liền mạch và vẫn giữ được ngữ cảnh gốc.</p>
           <div className="mt-12 grid gap-10 lg:grid-cols-[1.2fr_0.8fr]">

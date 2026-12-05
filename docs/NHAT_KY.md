@@ -232,3 +232,21 @@ Số đo trên Vercel (https://dich-truyen-nu.vercel.app, chương 46, đo từ 
 - Ghi chú đo: script đóng trình duyệt sớm thì trang đang dịch dở chưa kịp lưu. Đây là hành vi đúng (chỉ lưu khi dịch trọn vẹn); chờ thêm 20 s thì trang 3–4 được lưu, lần sau trúng hết.
 - Chưa kiểm tra CDN Vercel có giữ lượt trúng hay không (header `x-vercel-cache`).
 - Bước tiếp theo nếu cần nhanh hơn: tăng tốc tải ảnh (ảnh `data-saver` cho điện thoại, hoặc tải ảnh thẳng từ MangaDex khi được).
+
+
+## 05/12/2026 – Đợt 5A: Việt hóa giao diện + sửa lỗi hiển thị
+
+Đã làm:
+- Đầu trang: bỏ dòng email (chân trang vẫn có), "About us" → "Giới thiệu". Điện thoại: logo + menu một hàng, ô tìm kiếm rộng hết hàng dưới (trước là 3 hàng và ô tìm bị ép còn "Solo Leve…").
+- Trang chủ: "Truyện mới nổi bật", "Chương mới cập nhật", "Đề xuất", "Truyện vừa cập nhật", "Truyện mới thêm"; thể loại tiếng Việt. Mục chương mới trước đây gắn cờ Anh cho mọi chương (kể cả chương tiếng Hàn, Nga) → nay hiện đúng ngôn ngữ của chương (API trả thêm `language`).
+- Trang truyện: mô tả hiện link bấm được, đường kẻ, chấm đầu dòng; mô tả dài thu gọn + "Xem thêm". "Hoàn thành · năm 2018 · 25 chương"; mã ngôn ngữ "he", "ka" → "Tiếng Do Thái", "Tiếng Georgia" (dùng `Intl.DisplayNames` tiếng Việt, vài mã MangaDex đặc biệt tự đặt tên).
+- Trang đọc: "Chương 46", "‹ Chương trước / Chương sau ›"; nút nổi "x / y · Bản gốc · Sửa trang này" chỉ hiện khi đã cuộn quá 320 px (trước đây đè lên ô tìm kiếm ở đầu trang).
+- Chân trang "Hỗ trợ • Liên hệ • Góp ý", "Quyền riêng tư"; `<html lang="vi">`; trang giới thiệu "Giới thiệu Readora" (trước ghi nhầm "Redora").
+
+Kiểm tra:
+- `tsc` pass; lint từng file sửa giữ nguyên số lỗi/cảnh báo cũ, 2 file mới 0 lỗi.
+- Chụp trang chủ, trang truyện, trang đọc ở 1366 px và 390 px; màn 360 px logo + menu vẫn một hàng; không file nào tràn ngang.
+- Nút nổi: ở đầu trang không hiện, cuộn xuống 1.500 px thì hiện.
+- Mô tả Solo Leveling: 4 link bấm được (Pocket Comics, WebNovel, Tapas, Kakao Webtoon), không còn `**` hay `](`. Link có ngoặc trong URL (WebNovel) được giữ đủ.
+
+Chưa đổi: tiêu đề tab và mô tả SEO ("Readora | Translate Manga, Manhwa, and Manhua Images") vì ảnh hưởng tìm kiếm Google, cần Thành quyết; mô tả truyện vẫn tiếng Anh như MangaDex trả về.

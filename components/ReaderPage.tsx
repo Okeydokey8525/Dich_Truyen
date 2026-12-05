@@ -148,6 +148,14 @@ function ReaderPageContent() {
   const [canLoadMoreImages, setCanLoadMoreImages] = useState(false)
   // true = xem ảnh gốc (ẩn lớp dịch); việc dịch vẫn chạy ngầm để bật lại là có ngay.
   const [showOriginal, setShowOriginal] = useState(false)
+  // Đợt 5A: nút nổi chỉ hiện khi phần đầu trang (ô tìm kiếm, nút chế độ đọc) đã cuộn khỏi màn hình.
+  const [scrolledPastHeader, setScrolledPastHeader] = useState(false)
+  useEffect(() => {
+    const update = () => setScrolledPastHeader(window.scrollY > 320)
+    update()
+    window.addEventListener('scroll', update, { passive: true })
+    return () => window.removeEventListener('scroll', update)
+  }, [])
   const [stripIndex, setStripIndex] = useState(0)
   const [stripScrollRequest, setStripScrollRequest] = useState<{ index: number; nonce: number; behavior?: ScrollBehavior } | null>(null)
   const [pageStatus, setPageStatus] = useState<Record<string, StripPageStatus>>({})
@@ -1095,12 +1103,12 @@ function ReaderPageContent() {
 
           {/* Tabs - chỉ giữ Image và Text */}
           <section className="mb-6 text-center">
-            <h1 className="text-2xl font-black text-zinc-100 sm:text-3xl">{mangaDexNavigation?.chapter || readerChapter ? `Chapter ${mangaDexNavigation?.chapter || readerChapter}` : 'Đang đọc chương'}</h1>
+            <h1 className="text-2xl font-black text-zinc-100 sm:text-3xl">{mangaDexNavigation?.chapter || readerChapter ? `Chương ${mangaDexNavigation?.chapter || readerChapter}` : 'Đang đọc chương'}</h1>
             {(mangaDexNavigation?.title || readerChapterTitle) && <p className="mt-1 text-sm text-zinc-400">{mangaDexNavigation?.title || readerChapterTitle}</p>}
             <div className="mt-7 grid grid-cols-[1fr_auto_1fr] items-center bg-[#242424] px-3 py-3 text-sm font-semibold text-zinc-300">
-              <button type="button" onClick={() => void navigateWebtoonChapter(-1)} className="justify-self-start hover:text-white">‹ Chap trước</button>
+              <button type="button" onClick={() => void navigateWebtoonChapter(-1)} className="justify-self-start hover:text-white">‹ Chương trước</button>
               {readerMangaId ? <Link href={`/manga/${readerMangaId}`} className="hover:text-white">Mục lục</Link> : <button type="button" onClick={() => window.history.back()} className="hover:text-white">Mục lục</button>}
-              <button type="button" onClick={() => void navigateWebtoonChapter(1)} className="justify-self-end hover:text-white">Chap sau ›</button>
+              <button type="button" onClick={() => void navigateWebtoonChapter(1)} className="justify-self-end hover:text-white">Chương sau ›</button>
             </div>
             {translatorMode === 'image' && (
               <div className="mt-3 flex flex-wrap items-center justify-center gap-2 text-xs">
@@ -1124,7 +1132,7 @@ function ReaderPageContent() {
             )}
           </section>
 
-          {translatorMode === 'image' && readerLayout === 'strip' && images.length > 0 && (
+          {translatorMode === 'image' && readerLayout === 'strip' && images.length > 0 && scrolledPastHeader && (
             <div className="fixed right-3 top-3 z-40 flex items-center gap-1 rounded-full bg-black/75 p-1 pl-3 text-xs font-medium text-zinc-100 shadow-lg backdrop-blur">
               <span aria-live="polite">{Math.min(stripIndex + 1, images.length)} / {images.length}</span>
               <button
@@ -1332,9 +1340,9 @@ function ReaderPageContent() {
                               Hết {mangaDexNavigation?.chapter || readerChapter ? `chương ${mangaDexNavigation?.chapter || readerChapter}` : 'chương'}
                             </p>
                             <div className="mt-4 grid grid-cols-3 items-center gap-2 text-sm font-semibold">
-                              <button type="button" onClick={() => void navigateWebtoonChapter(-1)} className="rounded-xl bg-zinc-800 px-3 py-2 text-zinc-100 hover:bg-zinc-700">‹ Chap trước</button>
+                              <button type="button" onClick={() => void navigateWebtoonChapter(-1)} className="rounded-xl bg-zinc-800 px-3 py-2 text-zinc-100 hover:bg-zinc-700">‹ Chương trước</button>
                               {readerMangaId ? <Link href={`/manga/${readerMangaId}`} className="rounded-xl bg-zinc-800 px-3 py-2 text-zinc-100 hover:bg-zinc-700">Mục lục</Link> : <button type="button" onClick={() => window.history.back()} className="rounded-xl bg-zinc-800 px-3 py-2 text-zinc-100 hover:bg-zinc-700">Mục lục</button>}
-                              <button type="button" onClick={() => void navigateWebtoonChapter(1)} className="rounded-xl bg-white px-3 py-2 text-black hover:bg-zinc-200">Chap sau ›</button>
+                              <button type="button" onClick={() => void navigateWebtoonChapter(1)} className="rounded-xl bg-white px-3 py-2 text-black hover:bg-zinc-200">Chương sau ›</button>
                             </div>
                           </>
                         )}

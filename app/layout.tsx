@@ -23,7 +23,7 @@ export default function RootLayout({
   children: ReactNode
 }) {
   return (
-    <html lang="en">
+    <html lang="vi">
       <meta name="google-adsense-account" content="ca-pub-3558900564632115"></meta>
       <meta name="google-site-verification" content="3Rki2vSPK39LR6h_QEZh9t96z4Z4ZVV06PZiYW_6kiY" />
       <body>
@@ -59,7 +59,7 @@ export default function RootLayout({
         {children}
 
         <div className="mt-6 text-center text-sm text-zinc-500">
-          <span>Support • Contact • Feedback:</span>{' '}
+          <span>Hỗ trợ • Liên hệ • Góp ý:</span>{' '}
           
           <a
             href="mailto:tranthanhnguyenviet@gmail.com"
@@ -74,7 +74,7 @@ export default function RootLayout({
             href="/privacy"
             className="hover:text-white"
           >
-            Privacy
+            Quyền riêng tư
           </a>
         </div>
       </body>

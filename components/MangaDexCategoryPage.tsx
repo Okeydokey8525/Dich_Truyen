@@ -7,12 +7,12 @@ import { Cover, type MangaCard } from './MangaDexHome'
 import ReadoraHeader from './ReadoraHeaderWithSources'
 
 const categoryInfo: Record<string, { title: string; description: string }> = {
-  latest: { title: 'Latest Updates', description: 'Những truyện có chapter mới được cập nhật gần đây.' },
-  recommended: { title: 'Recommended', description: 'Những truyện được MangaDex đề xuất theo mức độ phổ biến.' },
-  selfpublished: { title: 'Self-Published', description: 'Những truyện tự xuất bản trên MangaDex.' },
-  seasonal: { title: 'Seasonal', description: 'Những truyện đang được cập nhật trong mùa này.' },
-  recent: { title: 'Recently Added', description: 'Những tựa truyện mới được thêm vào thư viện.' },
-  'recently-updated': { title: 'Recently Updated', description: 'Những truyện vừa được cập nhật gần đây.' },
+  latest: { title: 'Chương mới cập nhật', description: 'Những truyện có chương mới được cập nhật gần đây.' },
+  recommended: { title: 'Đề xuất', description: 'Những truyện được MangaDex đề xuất theo mức độ phổ biến.' },
+  selfpublished: { title: 'Tự xuất bản', description: 'Những truyện tự xuất bản trên MangaDex.' },
+  seasonal: { title: 'Truyện theo mùa', description: 'Những truyện đang được cập nhật trong mùa này.' },
+  recent: { title: 'Truyện mới thêm', description: 'Những tựa truyện mới được thêm vào thư viện.' },
+  'recently-updated': { title: 'Truyện vừa cập nhật', description: 'Những truyện vừa được cập nhật gần đây.' },
 }
 
 export default function MangaDexCategoryPage({ category }: { category: string }) {
@@ -62,7 +62,7 @@ export default function MangaDexCategoryPage({ category }: { category: string })
 
         <div className="mt-10 flex items-end justify-between gap-4">
           <div>
-            <p className="text-sm uppercase tracking-[0.25em] text-zinc-500">Readora library</p>
+            <p className="text-sm uppercase tracking-[0.25em] text-zinc-500">Thư viện Readora</p>
             <h1 className="mt-2 text-4xl font-black text-zinc-100 sm:text-5xl">{info.title}</h1>
             <p className="mt-3 max-w-2xl text-zinc-400">{info.description}</p>
           </div>
