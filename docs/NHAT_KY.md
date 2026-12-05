@@ -204,3 +204,31 @@ Số đo trên Vercel (https://dich-truyen-nu.vercel.app, đo từ máy Lương)
 - Lần 2–3 mọi câu trả `translation-memory`; Vercel không ghi được file nên đây là từ kho Redis.
 - Phần còn lại của 3,4 s chủ yếu là tải ảnh + Google Lens đọc chữ → đợt 4B (cache cả trang) bỏ được bước Lens.
 - Chất lượng: "Hold the line!" → "Giữ đường dây!" (dịch sai nghĩa, do Google; ghi lại để xem ở đợt font/chất lượng).
+
+## 05/12/2026 – Đợt 4B + 4C: cache bản dịch cả trang
+
+Đã làm:
+- `lib/pageCacheKey.ts` (mới): mã trang ổn định. MangaDex lấy `data|data-saver/<hash 32 ký tự>/<tên file>` nên mọi máy chủ MangaDex@Home cho cùng một mã; Rawkuma lấy host + đường dẫn. Ảnh người dùng tự tải lên (`blob:`, `data:`) và host lạ không cache.
+- `/api/page-cache` (mới): GET trả bản đã lưu; POST lưu `{width, height, overlays}`: vị trí khung, chữ gốc, bản dịch, nền trắng/tối, khung chữ. Không lưu màu nền và miếng vá. Khóa `pc:v1:<đích>:<sha1 mã trang>`, hạn 90 ngày (trang không chữ 7 ngày), `SET NX`: bản đầu tiên được giữ, không ai ghi đè. Kiểm tra chặt: thân ≤ 64 KB, ≤ 80 ô, chữ ≤ 1.000 ký tự, tọa độ nằm trong ảnh. Lượt trúng trả `s-maxage=86400` để CDN Vercel giữ 1 ngày.
+- `components/pageCache.ts` + `useMangaTranslator`: khi tự dịch trang MangaDex/Rawkuma thì hỏi cache trước (chờ tối đa 2,5 s). Trúng và đúng kích thước ảnh thì bỏ qua Lens + Google Dịch, chỉ tính lại màu nền + xóa chữ trên máy. Dịch xong trọn vẹn (không vùng lỗi, không bị hủy) thì lưu (gửi kèm `keepalive`). Bản người đọc tự sửa không bao giờ được gửi lên.
+- `lib/sharedStore.ts`: `setMany` chỉ báo "đã lưu" khi mọi lệnh SET trả OK (trước đây NX bị bỏ qua vẫn báo đã lưu).
+
+Kiểm tra ở máy (Redis giả):
+- Lần 1: 4 lần hỏi đều trượt, 3 trang lưu (485 B / 1,3 KB / 5,1 KB). Lần 2: 3 lần trúng, 0 Lens, 0 dịch, không ghi lại; chữ gốc vẫn được xóa, chữ dịch đúng chỗ.
+- API: ảnh `blob:`, host lạ, ngôn ngữ đích sai, ô thiếu bản dịch → 400; thân 70 KB → 413; ghi lần 2 cùng trang → `saved:false`, bản cũ giữ nguyên; link qua máy chủ @Home khác cùng hash → trúng.
+- `tsc` pass; lint `useMangaTranslator.ts` 3 lỗi / 7 cảnh báo như cũ.
+
+Số đo trên Vercel (https://dich-truyen-nu.vercel.app, chương 46, đo từ máy Lương):
+
+| | Lần mở 1 (chưa có cache) | Lần mở sau (trang đã có cache) |
+|---|---|---|
+| Từ lúc mở tới khi trang đầu có chữ dịch | 7,4 s | 2,6–3,4 s |
+| Gọi Google Lens | có (mỗi trang) | 0 (lần 5: cả 4 trang trúng) |
+| Gọi `/api/translate-text` | có | 0 |
+| `/api/page-cache` GET | 0,3–1,7 s (trượt) | 0,07–1,5 s (trúng) |
+| `/api/page-cache` POST | 0,3–0,5 s, chạy nền | không gửi |
+
+- Số lần sau (2,6–3,4 s) gần bằng số 4A (3,4 s) vì phần lớn thời gian là tải ảnh trang qua `/api/image-proxy` (1,5–2,9 s/ảnh 2,8 MB). Cái lợi của 4B là không còn gọi Lens và Google: đỡ rủi ro bị Google chặn, và trang nhiều chữ hiện bản dịch ngay khi ảnh tải xong.
+- Ghi chú đo: script đóng trình duyệt sớm thì trang đang dịch dở chưa kịp lưu. Đây là hành vi đúng (chỉ lưu khi dịch trọn vẹn); chờ thêm 20 s thì trang 3–4 được lưu, lần sau trúng hết.
+- Chưa kiểm tra CDN Vercel có giữ lượt trúng hay không (header `x-vercel-cache`).
+- Bước tiếp theo nếu cần nhanh hơn: tăng tốc tải ảnh (ảnh `data-saver` cho điện thoại, hoặc tải ảnh thẳng từ MangaDex khi được).

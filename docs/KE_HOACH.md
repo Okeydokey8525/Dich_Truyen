@@ -72,8 +72,8 @@ YOLO-seg 2 lớp `bubble`, `text_free`; huấn luyện Kaggle; xuất ONNX < 15 
 Dịch một lần, người sau dùng lại; gửi cả trang một lần; sửa bộ nhớ dịch đang ghi file (Vercel không giữ file).
 Đã chốt 05/12: kho **Upstash Redis Free qua Vercel Marketplace** (500K lệnh/tháng, 250 MB; Supabase bị tạm dừng khi ít truy cập, Cloudflare KV chỉ 1.000 lượt ghi/ngày). Bản dịch người đọc tự sửa chỉ giữ trên máy họ; không cache ảnh người dùng tự tải lên.
 - **4A** [x] Bộ nhớ dịch theo câu lên Redis (`lib/sharedStore.ts`, `lib/translationMemory.ts`), file JSON trong repo là bản có sẵn; `/api/translate-text` nhận `texts[]`, trang đọc gửi cả trang một request. Đã chạy trên Vercel cá nhân.
-- **4B** Cache cả trang (`/api/page-cache`): vị trí khung chữ + bản dịch + màu; người sau bỏ qua Lens và Google Dịch, chỉ chạy lại bước xóa chữ trên máy. Chỉ trang MangaDex/Rawkuma, bản lưu đầu tiên được giữ.
-- **4C** Đo lần mở đầu / lần mở sau trên Vercel.
+- **4B** [x] Cache cả trang (`/api/page-cache`): vị trí khung chữ + chữ gốc + bản dịch (màu nền tính lại trên máy); người sau bỏ qua Lens và Google Dịch, chỉ chạy lại bước xóa chữ trên máy. Chỉ trang MangaDex/Rawkuma, bản lưu đầu tiên được giữ.
+- **4C** [x] Đo lần mở đầu / lần mở sau trên Vercel: trang đầu 7,4 s → 2,6–3,4 s, lần sau 0 lần gọi Lens và Google (chi tiết ở `NHAT_KY.md`).
 - Khi merge vào web thật: Thành cần tạo kho Upstash riêng gắn vào project Vercel của Thành (thiếu kho thì web vẫn chạy như cũ).
 
 ### Đợt 5 – Giao diện chuyên nghiệp + tính năng người đọc
