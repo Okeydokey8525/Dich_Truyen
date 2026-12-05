@@ -31,20 +31,26 @@ export default function RootLayout({
           <AnalyticsTracker />
         </Suspense>
 
-        <Script
-          src="https://www.googletagmanager.com/gtag/js?id=G-YYVPXWZLF8"
-          strategy="afterInteractive"
-        />
+        {/* Chỉ gửi Google Analytics từ bản build production; chạy `npm run dev` ở máy
+            không làm sai số liệu của web thật. trackEvent tự bỏ qua khi không có gtag. */}
+        {process.env.NODE_ENV === 'production' && (
+          <>
+            <Script
+              src="https://www.googletagmanager.com/gtag/js?id=G-YYVPXWZLF8"
+              strategy="afterInteractive"
+            />
 
-        <Script id="google-analytics" strategy="afterInteractive">
-          {`
-            window.dataLayer = window.dataLayer || [];
-            function gtag(){dataLayer.push(arguments);}
-            gtag('js', new Date());
+            <Script id="google-analytics" strategy="afterInteractive">
+              {`
+                window.dataLayer = window.dataLayer || [];
+                function gtag(){dataLayer.push(arguments);}
+                gtag('js', new Date());
 
-            gtag('config', 'G-YYVPXWZLF8', { send_page_view: false });
-          `}
-        </Script>
+                gtag('config', 'G-YYVPXWZLF8', { send_page_view: false });
+              `}
+            </Script>
+          </>
+        )}
         <div className="hidden">
           Readora được duy trì bằng quảng cáo để giữ web hoạt động miễn phí.
           Nếu quảng cáo hữu ích với bạn, hãy cân nhắc ủng hộ bằng cách tương tác với chúng. Cảm ơn bạn ❤️

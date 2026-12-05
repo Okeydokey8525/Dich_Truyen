@@ -29,7 +29,6 @@ import {
   resolveOverlayCollisions,
   removeRepeatedPhrases,
 } from "@/components/ocrUtils";
-import { detectComicText } from '@/components/comicTextDetector';
 import { createReadoraJobId, getReadoraRequestHeaders } from '@/lib/clientRequestIdentity';
 import type {
   OCRCandidate,
@@ -40,7 +39,6 @@ import type {
 } from "@/components/types";
 import { translateFromBrowser } from "@/components/clientGoogleTranslate";
 import { translateWithChromeBuiltIn } from "@/components/clientChromeTranslator";
-import { translateWithHachimi } from "@/components/clientHachimiTranslate";
 import { trackEvent } from "@/lib/analytics";
 
 export type TextTranslationModel = "google" | "hachimi";
@@ -48,6 +46,48 @@ export type TextChunkMapping = { source: string; translated: string };
 import { LensCore } from '@rxliuli/chrome-lens-ocr/core';
 
 const MIN_SELECTION_SIZE = 48;
+
+// onnxruntime-web và @huggingface/transformers rất nặng: chỉ nạp khi thật sự dùng tới
+// (dò ô chữ bằng ONNX, hoặc dịch bằng Hachimi), không nạp sẵn khi mở trang đọc.
+const detectComicText: typeof import("@/components/comicTextDetector").detectComicText = async (...args) =>
+  (await import("@/components/comicTextDetector")).detectComicText(...args);
+const translateWithHachimi: typeof import("@/components/clientHachimiTranslate").translateWithHachimi = async (...args) =>
+  (await import("@/components/clientHachimiTranslate")).translateWithHachimi(...args);
+
+const isSameOriginImageUrl = (url: string) =>
+  url.startsWith("/") ||
+  url.startsWith("data:") ||
+  url.startsWith("blob:") ||
+  (typeof window !== "undefined" && url.startsWith(window.location.origin));
+
+// Gộp các lượt tải cùng một ảnh đang diễn ra (hiển thị + quét OCR gọi gần như cùng lúc).
+// Tải xong thì bỏ khỏi map; lần sau trình duyệt lấy từ HTTP cache.
+const inFlightImageLoads = new Map<string, Promise<HTMLImageElement>>();
+
+const loadImageOnce = (url: string) => {
+  const pending = inFlightImageLoads.get(url);
+  if (pending) return pending;
+  const promise = new Promise<HTMLImageElement>((resolve, reject) => {
+    const img = new Image();
+    const timeout = setTimeout(() => {
+      reject(new Error(`Timeout loading image`));
+    }, 30000);
+    img.onload = () => {
+      clearTimeout(timeout);
+      resolve(img);
+    };
+    img.onerror = () => {
+      clearTimeout(timeout);
+      reject(new Error(`Failed to load image`));
+    };
+    img.crossOrigin = "anonymous"; // cần để đọc pixel trên canvas khi OCR
+    img.src = url;
+  }).finally(() => {
+    inFlightImageLoads.delete(url);
+  });
+  inFlightImageLoads.set(url, promise);
+  return promise;
+};
 
 type ResizeHandle = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
 
@@ -271,11 +311,7 @@ export default function useMangaTranslator() {
   }, [activeOverlayId, currentImage, overlaysByImage, isProcessing]);
 
   const drawImage = (url: string) => {
-    const img = new Image();
-
-    img.src = url;
-
-    img.onload = () => {
+    const paint = (img: HTMLImageElement) => {
       imageRef.current = img;
 
       const canvas = canvasRef.current;
@@ -305,25 +341,22 @@ export default function useMangaTranslator() {
         updateDisplaySize();
       });
     };
+
+    // Ảnh cùng origin (qua /api/image-proxy), data: hoặc blob: dùng chung lượt tải với
+    // bước quét OCR, tránh tải cùng một trang hai lần. Ảnh ngoài giữ cách cũ (không CORS).
+    if (isSameOriginImageUrl(url)) {
+      loadImageOnce(url).then(paint).catch((error) => {
+        console.warn("Không vẽ được ảnh:", error);
+      });
+      return;
+    }
+
+    const img = new Image();
+    img.onload = () => paint(img);
+    img.src = url;
   };
 
-  const loadImageElement = (url: string) =>
-    new Promise<HTMLImageElement>((resolve, reject) => {
-      const img = new Image();
-      const timeout = setTimeout(() => {
-        reject(new Error(`Timeout loading image`));
-      }, 30000);
-      img.onload = () => {
-        clearTimeout(timeout);
-        resolve(img);
-      };
-      img.onerror = () => {
-        clearTimeout(timeout);
-        reject(new Error(`Failed to load image`));
-      };
-      img.crossOrigin = "anonymous"; // Thêm dòng này để xử lý CORS
-      img.src = url;
-    });
+  const loadImageElement = (url: string) => loadImageOnce(url);
 
   const translateText = async (
     text: string,

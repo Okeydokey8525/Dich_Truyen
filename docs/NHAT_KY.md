@@ -19,3 +19,30 @@
 
 - Đồng ý bỏ `.open-next/` và `tsconfig.tsbuildinfo` khỏi git.
 - Không nhờ Thành cấp tài nguyên (Vercel, GA, model, bản "ngon hơn"...): nhóm tự làm phần của mình; chi tiết bàn ở đợt sau.
+
+## 05/12/2026 – Đợt 1 (nhánh `toi-uu/dot-1-tai-nhanh`)
+
+Đã sửa:
+- `app/api/fetch-manga`: chương MangaDex trả link `/api/image-proxy?url=…` thay vì base64; danh sách trang + chương trước/sau gọi song song; chương trước/sau bỏ qua chương link ngoài. Nhánh Chrome ẩn (Puppeteer) vẫn trả base64 như cũ.
+- `app/api/image-proxy`: cho phép host `*.mangadex.network`, gửi `Referer` MangaDex, từ chối phản hồi không phải ảnh; ảnh `data/`, `data-saver/`, `covers/` cache dài (`immutable`).
+- `app/api/mangadex`: `Cache-Control: public, s-maxage=300, stale-while-revalidate=1800` thay `no-store`; ảnh bìa 256px (512px cho trang chi tiết + ảnh lớn trang chủ); bỏ chương link ngoài, xếp ưu tiên ngôn ngữ.
+- `app/page.tsx` chỉ còn trang chủ; trang đọc chuyển sang `components/ReaderPage.tsx`, nạp động khi có `?reader=1`.
+- `components/useMangaTranslator.ts`: `comicTextDetector` và Hachimi nạp lười; ảnh cùng nguồn chỉ tải 1 lần cho cả hiển thị và OCR.
+- `components/MangaDexHome.tsx`: khung xương khi tải, ảnh bìa có kích thước + `loading`/`fetchPriority`.
+- `app/layout.tsx`: GA chỉ chạy ở bản production.
+
+Số đo ở máy (dev server, cùng mạng):
+
+| Việc | Trước (web thật 04/12) | Sau (local) |
+|---|---|---|
+| `/api/fetch-manga` chương 19 trang | 8,5 s, ~8 MB | 354 ms, ~4 KB |
+| `/api/fetch-manga` chương 21 (44 trang, bản ka) | – | 507 ms, ~8 KB |
+| Trang đầu chương hiện trên màn hình | sau khi tải xong cả gói | ~2 s |
+| Ảnh bìa thẻ nhỏ | ~125 KB/ảnh (512px) | ~40 KB/ảnh (256px) |
+
+Chưa đo: PageSpeed sau sửa (cần link xem thử Vercel, local dev không đại diện).
+
+Phát hiện:
+- 24 chương tiếng Anh của Solo Leveling trên MangaDex là link ngoài (bản chính thức), 0 trang → mở ra lỗi 500. Code cũ còn ưu tiên đúng các chương này. Nay đã bỏ khỏi danh sách; truyện còn 25 chương đọc được (ka 21, he 2, pt-br 1, hi 1).
+- Chương nguồn không phải Latin/CJK (Hebrew, Georgian, Thái…) vẫn còn sót ký tự gốc sau khi dịch, ví dụ "ฎๅ..." cạnh "cổng vào!!!" ở chương 21 → việc che/xóa chữ gốc của đợt 2.
+- Lint toàn repo còn lỗi cũ (`no-explicit-any`, import thừa); không có lỗi mới từ đợt 1. `tsc --noEmit` pass.

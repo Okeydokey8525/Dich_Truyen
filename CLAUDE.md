@@ -33,7 +33,7 @@ The app loads `/models/comic-text-detector.onnx` (90 MB) and `/models/manga_pane
 
 ## Architecture
 
-**Most logic is client-side.** `app/page.tsx` (~1.5k lines, `'use client'`) is both the home page and the reader (`?reader=1&url=…&chapter=…&prevId=…&nextId=…`). Its state machine lives in the hook `components/useMangaTranslator.ts` (~3.7k lines): image list, selection regions, OCR, translation overlays, canvas rendering, export. Rendering is on `<canvas>` via `components/PreviewCanvas.tsx`; overlay/region shapes are in `components/types.ts`. `pipeline.md` sketches the OCR flow (select region → several image variants → multiple OCR attempts → clean + score → pick best → translate → render).
+**Most logic is client-side.** `app/page.tsx` is a thin switch: it renders `components/MangaDexHome` and, when `?reader=1&url=…&chapter=…&prevId=…&nextId=…` is present, lazy-loads the reader `components/ReaderPage.tsx` (~1.5k lines) via `next/dynamic` so the home bundle stays small. Its state machine lives in the hook `components/useMangaTranslator.ts` (~3.7k lines): image list, selection regions, OCR, translation overlays, canvas rendering, export. Rendering is on `<canvas>` via `components/PreviewCanvas.tsx`; overlay/region shapes are in `components/types.ts`. `pipeline.md` sketches the OCR flow (select region → several image variants → multiple OCR attempts → clean + score → pick best → translate → render).
 
 **OCR engines (selected in the hook):**
 - Google Lens via `@rxliuli/chrome-lens-ocr` (browser).

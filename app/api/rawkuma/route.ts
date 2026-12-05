@@ -96,7 +96,7 @@ const fetchMangaDexSearch = async (query: string) => {
       id: item.id,
       title,
       description,
-      cover: cover?.attributes?.fileName ? `/api/image-proxy?url=${encodeURIComponent(`https://uploads.mangadex.org/covers/${item.id}/${cover.attributes.fileName}.512.jpg`)}` : null,
+      cover: cover?.attributes?.fileName ? `/api/image-proxy?url=${encodeURIComponent(`https://uploads.mangadex.org/covers/${item.id}/${cover.attributes.fileName}.256.jpg`)}` : null,
       tags: (attributes.tags || []).map((tag: any) => tag.attributes?.name?.en || Object.values(tag.attributes?.name || {})[0]).filter(Boolean),
       year: attributes.year || null,
       source: 'mangadex' as const,

@@ -30,15 +30,17 @@ Người làm: Lương (Okeydokey8525) + Thành. Bắt đầu 04/12/2026. Ai mu�
 - [x] `docs/` (kế hoạch, nhật ký) và `C:\LeDucLuong\readora-lab\` (thử model AI, ngoài repo).
 - [x] `npm install`, chạy `localhost:3000`, mở được trang chủ + chương 45.
 
-### Đợt 1 – Tăng tốc tải (nhánh `toi-uu/dot-1-tai-nhanh`)
-1. Chương MangaDex: trả danh sách link ảnh thay vì gói base64, ảnh hiện dần.
-2. Cache dữ liệu trang chủ 5–10 phút; khung xương thay "Đang tải...".
-3. Ảnh bìa 256px cho thẻ nhỏ, khai báo kích thước, tải lười, cache ảnh 30 ngày.
-4. Chỉ tải thư viện AI (onnx, tesseract, transformers) khi bấm dịch.
-5. Lọc chương theo ngôn ngữ (vi/en/ja/ko/zh).
-6. Tắt Google Analytics khi chạy ở máy (đang gửi dữ liệu dev lên GA của web thật).
+### Đợt 1 – Tăng tốc tải (nhánh `toi-uu/dot-1-tai-nhanh`) – xong ở máy, chờ PR
+1. [x] Chương MangaDex: trả danh sách link ảnh (qua `/api/image-proxy`) thay vì gói base64, ảnh hiện dần. Lấy danh sách trang và chương trước/sau song song.
+2. [x] Cache API MangaDex (trang chủ, chi tiết, tìm kiếm, thể loại) 5 phút trên CDN; khung xương thay "Đang tải...".
+3. [x] Ảnh bìa 256px cho thẻ nhỏ (512px cho ảnh lớn/trang chi tiết), khai báo kích thước, tải lười; ảnh chương MangaDex cache 30 ngày ở trình duyệt, 1 năm ở CDN.
+4. [x] Trang đọc tách khỏi trang chủ (`next/dynamic`); detector ONNX và Hachimi chỉ nạp khi dùng; trang đầu không còn bị tải 2 lần.
+5. [x] **Đổi so với kế hoạch:** không ẩn chương theo ngôn ngữ, mà bỏ chương "link ngoài" (0 trang, không đọc được) và xếp ưu tiên en > vi > ja/ko/zh > còn lại khi một số chương có nhiều bản. Lý do: nhiều truyện (ví dụ Solo Leveling) chỉ có bản tiếng Anh dạng link ngoài, ẩn ngôn ngữ khác thì không còn chương nào đọc được.
+6. [x] Tắt Google Analytics khi chạy ở máy.
 
-Mục tiêu: trang đầu chương < 2 s trên máy tính; PageSpeed điện thoại ≥ 85.
+Mục tiêu: trang đầu chương < 2 s trên máy tính; PageSpeed điện thoại ≥ 85 (đo lại trên link xem thử Vercel).
+
+Còn biết trước: link ảnh MangaDex@Home có token hết hạn (~15 phút) → đọc rất lâu một chương thì các trang sau có thể lỗi; xử lý khi cần (tải lại danh sách trang).
 
 ### Đợt 2 – Bản dịch đẹp (nhánh `ui/dot-2-hien-thi-ban-dich`)
 1. Lấy màu nền quanh ô chữ thay ô trắng; chữ tự đổi trắng/đen theo nền, có viền; bo góc, mờ viền khung. **(đã duyệt)**

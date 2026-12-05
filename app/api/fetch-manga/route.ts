@@ -4,6 +4,9 @@ import { launchBrowser } from "@/lib/launchBrowser";
 
 export const maxDuration = 300;
 
+const toImageProxyUrl = (imageUrl: string) =>
+  `/api/image-proxy?url=${encodeURIComponent(imageUrl)}`;
+
 const fetchMangaDexChapterImages = async (chapterUrl: string) => {
   const chapterId = new URL(chapterUrl).pathname.match(
     /\/chapter\/([0-9a-f-]{36})(?:\/|$)/i,
@@ -46,28 +49,12 @@ const fetchMangaDexChapterImages = async (chapterUrl: string) => {
     const pages = data.chapter?.data;
     if (!baseUrl || !hash || !pages?.length) throw new Error("MangaDex không trả về danh sách trang");
 
-    const images = (await Promise.all(pages.map(async (pageName) => {
-      const imageUrl = `${baseUrl}/data/${hash}/${encodeURIComponent(pageName)}`;
-      for (let attempt = 1; attempt <= 2; attempt += 1) {
-        try {
-          const imageResponse = await fetch(imageUrl, {
-            headers: { Accept: "image/avif,image/webp,image/*", Referer: "https://mangadex.org/" },
-            cache: "no-store",
-            signal: AbortSignal.timeout(20_000),
-          });
-          if (!imageResponse.ok) throw new Error(`HTTP ${imageResponse.status}`);
-          const contentType = imageResponse.headers.get("content-type") || "image/jpeg";
-          if (!contentType.startsWith("image/")) throw new Error("not an image response");
-          const buffer = Buffer.from(await imageResponse.arrayBuffer());
-          return `data:${contentType};base64,${buffer.toString("base64")}`;
-        } catch (error) {
-          if (attempt === 2) console.warn("MangaDex page image failed", { pageName, error });
-        }
-      }
-      return null;
-    }))).filter((image): image is string => Boolean(image));
-    if (images.length) return images;
-    throw new Error("MangaDex không trả về ảnh");
+    // Trả về link ảnh (qua /api/image-proxy, cùng origin nên canvas/OCR đọc được)
+    // thay vì tải cả chương rồi gói base64: trình duyệt hiện được trang đầu ngay,
+    // các trang sau tải dần, và CDN cache được từng ảnh.
+    return pages.map(
+      (pageName) => toImageProxyUrl(`${baseUrl}/data/${hash}/${encodeURIComponent(pageName)}`),
+    );
   } catch (error) {
     console.warn("MangaDex HTTP fetch failed; dùng Puppeteer fallback:", error);
   }
@@ -198,8 +185,10 @@ const fetchMangaDexChapterNavigation = async (chapterId: string): Promise<MangaD
       headers: { Accept: "application/json", "User-Agent": "Readora/1.0" }, cache: "no-store", signal: AbortSignal.timeout(15_000),
     });
     if (!feedResponse.ok) return { chapter: current.attributes?.chapter ?? undefined };
-    const feedData = await feedResponse.json() as { data?: Array<{ id: string; attributes?: { chapter?: string | null } }> };
-    const chapters = feedData.data ?? [];
+    const feedData = await feedResponse.json() as { data?: Array<{ id: string; attributes?: { chapter?: string | null; pages?: number; externalUrl?: string | null } }> };
+    // Bỏ chương link ngoài (0 trang) để nút chương trước/sau không dẫn tới chương không đọc được.
+    const chapters = (feedData.data ?? []).filter((chapter) =>
+      chapter.id === chapterId || (!chapter.attributes?.externalUrl && (chapter.attributes?.pages ?? 0) > 0));
     const currentIndex = chapters.findIndex((chapter) => chapter.id === chapterId);
     const toUrl = (id?: string) => id ? `https://mangadex.org/chapter/${id}` : undefined;
     return {
@@ -401,7 +390,11 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      const validImages = await fetchMangaDexChapterImages(parsedUrl.toString());
+      // Lấy danh sách ảnh và chương trước/sau song song thay vì lần lượt.
+      const [validImages, chapterNavigation] = await Promise.all([
+        fetchMangaDexChapterImages(parsedUrl.toString()),
+        fetchMangaDexChapterNavigation(chapterId),
+      ]);
 
       if (validImages.length === 0) {
         return NextResponse.json(
@@ -413,7 +406,6 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      const chapterNavigation = await fetchMangaDexChapterNavigation(chapterId);
       return NextResponse.json({
         success: true,
         images: validImages,

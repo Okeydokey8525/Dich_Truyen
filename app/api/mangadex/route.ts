@@ -4,8 +4,9 @@ const API = 'https://api.mangadex.org'
 const headers = { Accept: 'application/json', 'User-Agent': 'Readora/1.0' }
 const CATEGORY_PAGE_COUNT = 313
 
-const coverUrl = (mangaId: string, fileName?: string | null) =>
-  fileName ? `/api/image-proxy?url=${encodeURIComponent(`https://uploads.mangadex.org/covers/${mangaId}/${fileName}.512.jpg`)}` : null
+// MangaDex có sẵn ảnh bìa 256px (~40 KB) và 512px (~125 KB). Thẻ nhỏ dùng 256, banner/chi tiết dùng 512.
+const coverUrl = (mangaId: string, fileName?: string | null, size: 256 | 512 = 256) =>
+  fileName ? `/api/image-proxy?url=${encodeURIComponent(`https://uploads.mangadex.org/covers/${mangaId}/${fileName}.${size}.jpg`)}` : null
 
 const legacyTitleOf = (attributes: any) =>
   attributes?.title?.en || Object.values(attributes?.title || {})[0] || 'ChÆ°a cÃ³ tiÃªu Ä‘á»'
@@ -21,7 +22,7 @@ const descriptionOf = (attributes: any) => {
   return description.en || Object.values(description)[0] || 'ChÆ°a cÃ³ mÃ´ táº£.'
 }
 
-const normalizeManga = (item: any, includedById?: Map<string, any>) => {
+const normalizeManga = (item: any, includedById?: Map<string, any>, coverSize: 256 | 512 = 256) => {
   const cover = item.relationships?.find((relation: any) => relation.type === 'cover_art')
   const authorRelation = item.relationships?.find((relation: any) => relation.type === 'author')
   const author = authorRelation?.id ? includedById?.get(authorRelation.id) : null
@@ -35,7 +36,7 @@ const normalizeManga = (item: any, includedById?: Map<string, any>) => {
     tags: (item.attributes?.tags || [])
       .map((tag: any) => tag.attributes?.name?.en || Object.values(tag.attributes?.name || {})[0])
       .filter(Boolean),
-    cover: coverUrl(item.id, cover?.attributes?.fileName),
+    cover: coverUrl(item.id, cover?.attributes?.fileName, coverSize),
     author: author?.attributes?.name || authorRelation?.attributes?.name || '',
   }
 }
@@ -86,6 +87,20 @@ const fetchJsonWithRetry = async (url: string) => {
   throw lastError instanceof Error ? lastError : new Error('Không kết nối được MangaDex API')
 }
 
+// Dữ liệu MangaDex công khai, đổi chậm: cho CDN (Vercel) giữ vài phút để
+// người sau không phải chờ MangaDex trả lời lại (trước đây trang chủ mất 1–4 s mỗi lần).
+const publicCacheHeaders = (sMaxAge: number) => ({
+  'Cache-Control': `public, max-age=60, s-maxage=${sMaxAge}, stale-while-revalidate=${sMaxAge * 6}`,
+})
+
+// Thứ tự ưu tiên khi một số chương có nhiều bản dịch: tiếng Anh, tiếng Việt, bản raw
+// Nhật/Hàn/Trung, rồi mới tới ngôn ngữ khác (vẫn giữ, vì nhiều truyện chỉ có bản đó).
+const CHAPTER_LANGUAGE_PRIORITY = ['en', 'vi', 'ja', 'ko', 'zh', 'zh-hk']
+const chapterLanguageRank = (language: string | null) => {
+  const index = CHAPTER_LANGUAGE_PRIORITY.indexOf(language ?? '')
+  return index === -1 ? CHAPTER_LANGUAGE_PRIORITY.length : index
+}
+
 export async function GET(request: NextRequest) {
   try {
     const params = request.nextUrl.searchParams
@@ -96,7 +111,7 @@ export async function GET(request: NextRequest) {
       if (!id) return NextResponse.json({ error: 'Thiáº¿u manga id' }, { status: 400 })
 
       const mangaResponse = await fetchJsonWithRetry(`${API}/manga/${encodeURIComponent(id)}?includes[]=cover_art&includes[]=author&includes[]=artist`)
-      const manga = normalizeManga(mangaResponse.data)
+      const manga = normalizeManga(mangaResponse.data, undefined, 512)
       const fetchFeed = async (languages?: string[]) => {
         const feedParams = new URLSearchParams({ limit: '500', offset: '0', 'order[chapter]': 'desc' })
         feedParams.append('includes[]', 'scanlation_group')
@@ -113,16 +128,20 @@ export async function GET(request: NextRequest) {
         language: chapter.attributes?.translatedLanguage || null,
         pages: chapter.attributes?.pages || 0,
         publishedAt: chapter.attributes?.publishedAt || null,
+        external: Boolean(chapter.attributes?.externalUrl),
       }))
-      const languageRank = (language: string | null) => language === 'en' ? 0 : language === 'vi' ? 1 : 2
+      // Chương "link ngoài" (bản chính thức, ví dụ MangaPlus) có 0 trang trên MangaDex:
+      // mở ra chỉ báo lỗi "MangaDex không trả về ảnh", nên không đưa vào danh sách.
+      const readableChapters = allChapters.filter((chapter: typeof allChapters[number]) =>
+        !chapter.external && chapter.pages > 0)
       const chapters = Array.from(
-        allChapters.reduce((groups: Map<string, typeof allChapters[number]>, chapter: typeof allChapters[number]) => {
+        readableChapters.reduce((groups: Map<string, typeof allChapters[number]>, chapter: typeof allChapters[number]) => {
           const current = groups.get(chapter.chapter)
-          if (!current || languageRank(chapter.language) < languageRank(current.language)) groups.set(chapter.chapter, chapter)
+          if (!current || chapterLanguageRank(chapter.language) < chapterLanguageRank(current.language)) groups.set(chapter.chapter, chapter)
           return groups
         }, new Map()).values(),
       )
-      return NextResponse.json({ manga, chapters, chapterCount: chapters.length })
+      return NextResponse.json({ manga, chapters, chapterCount: chapters.length }, { headers: publicCacheHeaders(300) })
     }
 
     const query = params.get('q')?.trim() || ''
@@ -158,7 +177,7 @@ export async function GET(request: NextRequest) {
       const pageSize = 24
       const result = await fetchPagedList('relevance', page, pageSize, true)
       const pageCount = result.total ? Math.max(1, Math.ceil(result.total / pageSize)) : undefined
-      return NextResponse.json({ ...result, query, page, pageSize, pageCount })
+      return NextResponse.json({ ...result, query, page, pageSize, pageCount }, { headers: publicCacheHeaders(300) })
     }
     if (action === 'category') {
       const categoryOrders: Record<string, string> = {
@@ -176,7 +195,7 @@ export async function GET(request: NextRequest) {
       const result = await fetchPagedList(order, page)
       const pageSize = 24
       const total = Math.min(result.total ?? CATEGORY_PAGE_COUNT * pageSize, CATEGORY_PAGE_COUNT * pageSize)
-      return NextResponse.json({ ...result, total, hasNextPage: page + 1 < CATEGORY_PAGE_COUNT && result.hasNextPage, category, page, pageSize, pageCount: CATEGORY_PAGE_COUNT })
+      return NextResponse.json({ ...result, total, hasNextPage: page + 1 < CATEGORY_PAGE_COUNT && result.hasNextPage, category, page, pageSize, pageCount: CATEGORY_PAGE_COUNT }, { headers: publicCacheHeaders(300) })
     }
     const fetchLatestUpdates = async () => {
       const search = new URLSearchParams({
@@ -242,7 +261,7 @@ export async function GET(request: NextRequest) {
       search.append('includes[]', 'author')
       const response = await fetchJsonWithRetry(`${API}/manga?${search}`)
       const includedById = new Map<string, any>((response.included || []).map((item: any) => [item.id, item] as [string, any]))
-      return (response.data || []).map((item: any) => normalizeManga(item, includedById))
+      return (response.data || []).map((item: any) => normalizeManga(item, includedById, 512))
     }
     const [popularNew, recommended, latest, recentlyAdded, recentlyUpdated] = await Promise.all([
       fetchPopularNewTitles(),
@@ -255,11 +274,7 @@ export async function GET(request: NextRequest) {
       manga: recommended,
       sections: { popularNew, recommended, latest, recentlyAdded, selfPublished: [], recentlyUpdated },
     }, {
-      headers: {
-        'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
-        Pragma: 'no-cache',
-        Expires: '0',
-      },
+      headers: publicCacheHeaders(300),
     })
   } catch (error) {
     console.error('[MangaDex API]', error)
