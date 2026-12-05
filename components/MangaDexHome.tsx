@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { ArrowLeft, ArrowRight, Bell, BookOpen, RefreshCw, Search } from 'lucide-react'
 import { FormEvent, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import ReadoraHeader from './ReadoraHeaderWithSources'
+import ContinueReading from './ContinueReading'
 import { languageName, plainDescription, tagName } from '@/lib/viLabels'
 
 export type MangaCard = { id: string; chapterId?: string; title: string; description: string; cover: string | null; tags: string[]; year: number | null; chapter?: string; chapterTitle?: string; group?: string; publishedAt?: string | null; author?: string; language?: string | null }
@@ -85,6 +86,8 @@ export default function MangaDexHome() {
       <div className="relative mx-auto w-full max-w-[1440px] px-4 pb-20 sm:px-8">
         {hero && <div className="pointer-events-none absolute left-1/2 top-0 z-0 h-[700px] w-screen -translate-x-1/2 overflow-hidden"><div className="absolute inset-0 bg-cover bg-center opacity-35" style={hero.cover ? { backgroundImage: `url(${hero.cover})` } : undefined} /><div className="absolute inset-0 bg-gradient-to-b from-[#151515]/55 via-[#151515]/85 to-[#151515]" /></div>}
         <div className="relative z-10"><ReadoraHeader sticky /></div>
+        {/* Đợt 5B: truyện đang đọc dở trên máy này (không có thì không hiện). */}
+        <div className="relative z-10"><ContinueReading /></div>
 
         {error && <div className="mt-4 border-l-4 border-red-500 bg-red-950/30 p-4 text-sm text-red-200">{error}</div>}
         {loading ? <HomeSkeleton /> : <>

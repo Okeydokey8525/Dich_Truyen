@@ -34,6 +34,7 @@ const NO_OVERLAYS: TranslationOverlay[] = []
 const NO_OVERLAYS_BY_IMAGE: Record<string, TranslationOverlay[]> = {}
 import { createReadoraJobId, getReadoraRequestHeaders } from '@/lib/clientRequestIdentity'
 import { trackEvent } from '@/lib/analytics'
+import { recordReading } from '@/lib/library'
 
 function ReaderPageContent() {
   const searchParams = useSearchParams()
@@ -42,6 +43,8 @@ function ReaderPageContent() {
   const readerChapter = searchParams.get('chapter') || ''
   const readerChapterTitle = searchParams.get('title') || ''
   const readerMangaId = searchParams.get('manga') || ''
+  // Đợt 5B: "Đọc tiếp" mở lại đúng trang (số trang bắt đầu từ 1).
+  const resumePage = Number.parseInt(searchParams.get('page') || '', 10) || 0
   const previousChapterId = searchParams.get('prevId') || ''
   const previousChapterNumber = searchParams.get('prevChapter') || ''
   const previousChapterTitle = searchParams.get('prevTitle') || ''
@@ -125,6 +128,7 @@ function ReaderPageContent() {
   // State cho URL input
   const [mangaUrl, setMangaUrl] = useState('')
   const [readerMangaTitle, setReaderMangaTitle] = useState('')
+  const [readerMangaCover, setReaderMangaCover] = useState<string | null>(null)
   const [headerSearchQuery, setHeaderSearchQuery] = useState('')
   const [hentaieraChapters, setHentaieraChapters] = useState<string[][]>([])
   const [hentaieraChapterIndex, setHentaieraChapterIndex] = useState(0)
@@ -809,7 +813,7 @@ function ReaderPageContent() {
         nextReaderUrl.searchParams.set('title', targetChapterTitle)
         nextReaderUrl.searchParams.set('url', nextUrl)
         const idFromUrl = (value?: string) => value?.match(/\/chapter\/([0-9a-f-]{36})/i)?.[1]
-        for (const key of ['prevId', 'prevChapter', 'prevTitle', 'nextId', 'nextChapter', 'nextTitle']) nextReaderUrl.searchParams.delete(key)
+        for (const key of ['prevId', 'prevChapter', 'prevTitle', 'nextId', 'nextChapter', 'nextTitle', 'page']) nextReaderUrl.searchParams.delete(key)
         const previousId = idFromUrl(fetchedNavigation?.previousUrl)
         const nextId = idFromUrl(fetchedNavigation?.nextUrl)
         if (previousId) {
@@ -980,6 +984,7 @@ function ReaderPageContent() {
       .then((data) => {
         if (data.manga?.title) {
           setReaderMangaTitle(data.manga.title)
+          setReaderMangaCover(typeof data.manga.cover === 'string' ? data.manga.cover : null)
           setHeaderSearchQuery(data.manga.title)
         }
         if (!Array.isArray(data.chapters)) return
@@ -994,6 +999,39 @@ function ReaderPageContent() {
       })
       .catch((error) => console.warn('[MangaDex navigation] chapter list failed:', error))
   }, [readerMode, readerMangaId])
+
+  // Đợt 5B: ghi lịch sử đọc trên máy (truyện, chương, trang đang xem) và đánh dấu chương đã đọc.
+  const currentChapterId = mangaUrl.match(/\/chapter\/([0-9a-f-]{36})/i)?.[1] ?? ''
+  const currentChapterInfo = currentChapterId ? mangaDexChapterList.find((chapter) => chapter.id === currentChapterId) : undefined
+  const currentChapterNumber = currentChapterInfo?.chapter || mangaDexNavigation?.chapter || readerChapter
+  const currentChapterTitle = currentChapterInfo ? currentChapterInfo.title : (mangaDexNavigation?.title || readerChapterTitle)
+  const currentPageNumber = (readerLayout === 'page' ? currentIndex : stripIndex) + 1
+  useEffect(() => {
+    if (!readerMode || !readerMangaId || !readerMangaTitle || !mangaUrl || images.length === 0) return
+    // Chờ một chút: cuộn nhanh qua nhiều trang chỉ ghi một lần.
+    const timer = window.setTimeout(() => recordReading({
+      mangaId: readerMangaId,
+      title: readerMangaTitle,
+      cover: readerMangaCover,
+      chapter: currentChapterNumber,
+      chapterTitle: currentChapterTitle,
+      chapterUrl: mangaUrl,
+      page: Math.min(currentPageNumber, images.length),
+      pageCount: images.length,
+    }, currentChapterId || null), 800)
+    return () => window.clearTimeout(timer)
+  }, [readerMode, readerMangaId, readerMangaTitle, readerMangaCover, mangaUrl, currentChapterId, currentChapterNumber, currentChapterTitle, currentPageNumber, images.length])
+
+  // Mở từ "Đọc tiếp": cuộn tới trang đã đọc dở một lần; lặp lại sau 1,2 s vì ảnh phía trên tải xong làm lệch vị trí.
+  const resumeAppliedRef = useRef(false)
+  useEffect(() => {
+    if (resumeAppliedRef.current || resumePage < 2 || images.length === 0 || readerLayout !== 'strip') return
+    resumeAppliedRef.current = true
+    const index = Math.min(resumePage, images.length) - 1
+    const scrollToResume = () => setStripScrollRequest((previous) => ({ index, nonce: (previous?.nonce ?? 0) + 1, behavior: 'auto' }))
+    scrollToResume()
+    window.setTimeout(scrollToResume, 1200)
+  }, [resumePage, images.length, readerLayout])
 
   return (
     <main

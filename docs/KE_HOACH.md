@@ -80,7 +80,7 @@ Dịch một lần, người sau dùng lại; gửi cả trang một lần; sử
 Quy chuẩn giao diện, thống nhất tiếng Việt, bỏ email đầu trang, thiết kế lại trang chủ/truyện/đọc, chế độ đọc, giao diện điện thoại, lịch sử + theo dõi lưu trên máy người dùng.
 Chia 4 phần (Lương duyệt 05/12, làm 5A trước):
 - **5A** [x] Việt hóa + sửa lỗi hiển thị: bỏ email đầu trang, tiêu đề mục/thể loại/trạng thái/tên ngôn ngữ bằng tiếng Việt (`lib/viLabels.ts`), mô tả truyện hiện link thay vì ký hiệu markdown (`components/MangaDescription.tsx`), đầu trang trên điện thoại gọn 2 hàng, nút nổi ở trang đọc chỉ hiện khi đã cuộn qua đầu trang.
-- **5B** Lịch sử đọc + theo dõi (lưu trên máy): "Đọc tiếp", "Tủ truyện", đánh dấu chương đã đọc, ô tìm chương.
+- **5B** [x] Lịch sử đọc + theo dõi (lưu trên máy): "Đọc tiếp", "Tủ truyện", đánh dấu chương đã đọc, ô tìm chương.
 - **5C** Thiết kế lại theo bộ quy chuẩn chung (làm 1–2 mẫu trang chủ để Lương chọn trước).
 - **5D** Tùy chọn đọc: độ rộng trang, khoảng cách, nền, cỡ chữ + font bản dịch (gộp mục 2.2).
 

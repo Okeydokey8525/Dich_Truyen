@@ -250,3 +250,23 @@ Kiểm tra:
 - Mô tả Solo Leveling: 4 link bấm được (Pocket Comics, WebNovel, Tapas, Kakao Webtoon), không còn `**` hay `](`. Link có ngoặc trong URL (WebNovel) được giữ đủ.
 
 Chưa đổi: tiêu đề tab và mô tả SEO ("Readora | Translate Manga, Manhwa, and Manhua Images") vì ảnh hưởng tìm kiếm Google, cần Thành quyết; mô tả truyện vẫn tiếng Anh như MangaDex trả về.
+
+## 05/12/2026 – Đợt 5B: lịch sử đọc, theo dõi, tủ truyện (lưu trên máy)
+
+Đã làm:
+- `lib/library.ts`: lưu trong localStorage khóa `readora-library-v1` (không cần tài khoản, không ghi lên server). Gồm lịch sử đọc (tối đa 60 truyện, mỗi truyện nhớ chương + trang đang đọc), danh sách theo dõi, và chương đã đọc (khóa `id:<chapterId>` và `n:<số chương>`). Đọc bằng `useSyncExternalStore`, các tab khác tự cập nhật qua sự kiện `storage`.
+- Trình đọc: tự ghi chương + trang đang xem (chờ 800 ms sau lần cuộn cuối). Link có `&page=N` thì mở lại đúng trang (chỉ ở chế độ cuộn dọc).
+- Trang truyện: nút "Đọc tiếp chương X · trang P" khi đã đọc dở; nút "Theo dõi"/"Đang theo dõi"; chương đang đọc có nhãn "Đang đọc · trang p/n", chương đã đọc mờ đi + "Đã đọc"; ô "Tìm chương" khi có hơn 10 chương (gõ "12" hoặc "chương 12").
+- Trang chủ: mục "Đọc tiếp" (4 truyện gần nhất, có thanh tiến độ); không đọc gì thì không hiện.
+- Trang mới `/tu-truyen`: "Đang đọc" (xóa từng truyện hoặc xóa hết lịch sử) và "Đang theo dõi" (đã đọc tới chương mấy, bỏ theo dõi).
+- Menu: thêm "Tủ truyện". Điện thoại hẹp: dưới 380 px ẩn "Giới thiệu", dưới 440 px ẩn "Nguồn" (vẫn có ở chân trang) để logo + menu giữ một hàng.
+
+Kiểm tra (Puppeteer, 390 px, local):
+- Đọc Solo Leveling chương 46 tới trang 3 → lịch sử lưu `chapter 46, page 3/11`, có ảnh bìa.
+- Trang truyện hiện "Đọc tiếp chương 46 · trang 3", dòng "Chương 46 Đang đọc · trang 3/11"; bấm Theo dõi → "Đang theo dõi"; tìm "12" chỉ còn Chương 12.
+- Trang chủ có mục "Đọc tiếp"; Tủ truyện có "Đang đọc (1)", "Đang theo dõi (1)".
+- Bấm thẻ đọc tiếp → link kết thúc `&page=3`, trình đọc mở ở "3 / 11".
+- Đầu trang đo ở 360/375/390/412/430/639 px: logo và menu cùng hàng, không tràn ngang.
+- `tsc` pass; lint: file mới 0 lỗi (chỉ cảnh báo `<img>` như các file cũ), file sửa không thêm lỗi.
+
+Giới hạn: dữ liệu chỉ nằm trên trình duyệt đang dùng (đổi máy là mất); chế độ đọc từng trang (canvas) chưa nhảy tới trang đã lưu, mở ở trang 1.

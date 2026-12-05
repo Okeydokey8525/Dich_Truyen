@@ -56,7 +56,9 @@ The `next.config.ts` COOP/COEP headers (`same-origin` / `credentialless`) are re
 
 `lib/launchBrowser.ts`: on Vercel (`process.env.VERCEL`) uses `puppeteer-core` + `@sparticuz/chromium` (bin traced into those two routes via `outputFileTracingIncludes`); locally uses `puppeteer` with `PUPPETEER_EXECUTABLE_PATH` or an installed Chrome/Edge on Windows.
 
-**Other pages:** `app/manga/[id]`, `app/titles/[category]`, `app/search`, `app/sources`, `app/support` (donations via `/api/payos/create-link`, PayOS), `about`, `privacy`, `robots.ts`, `sitemap.ts`. Shared header: `components/ReadoraHeaderWithSources`. Client analytics: `lib/analytics.ts` (`trackEvent`) + `components/AnalyticsTracker`; per-job request headers from `lib/clientRequestIdentity.ts`.
+**Other pages:** `app/manga/[id]`, `app/titles/[category]`, `app/search`, `app/sources`, `app/support` (donations via `/api/payos/create-link`, PayOS), `about`, `privacy`, `robots.ts`, `sitemap.ts`, `app/tu-truyen` (library page).
+
+**Reading history / follows (client only):** `lib/library.ts` keeps history (manga → chapter + page), follows and read chapters in localStorage `readora-library-v1`, read through `useLibrary()` (`useSyncExternalStore`, empty server snapshot). The reader records progress; `&page=N` in the reader URL resumes at that page (strip layout only). Used by `app/manga/[id]`, `components/ContinueReading` (home) and `/tu-truyen`. Shared header: `components/ReadoraHeaderWithSources`. Client analytics: `lib/analytics.ts` (`trackEvent`) + `components/AnalyticsTracker`; per-job request headers from `lib/clientRequestIdentity.ts`.
 
 Path alias: `@/*` → repo root.
 
