@@ -58,10 +58,11 @@ Còn biết trước: link ảnh MangaDex@Home có token hết hạn (~15 phút)
 Kết quả: trang 3 bóng thoại 7,6–9,2 s → 0,9–1,4 s (câu mới), ~0,1 s (câu đã có trong bộ nhớ). Chưa đo trên Vercel.
 
 ### Đợt 2 – Bản dịch đẹp (nhánh `ui/dot-2-hien-thi-ban-dich`)
-1. Lấy màu nền quanh ô chữ thay ô trắng; chữ tự đổi trắng/đen theo nền, có viền; bo góc, mờ viền khung. **(đã duyệt)**
+0. [x] Không phủ ô lên logo/tên truyện, credit, tên web, chữ OCR đọc nhầm: bỏ vùng chỉ có chữ Latin trong chương chữ không Latin; bỏ ô khi Google trả nguyên văn hoặc chỉ phiên âm (`components/translationFilters.ts`). (Thêm 05/12 từ ảnh lỗi Lương gửi.)
+1. [x] Lấy màu nền quanh ô chữ thay ô trắng; chữ tự đổi trắng/đen theo nền, có viền; bo góc, mờ viền khung. **(đã duyệt)** (`components/overlayPaint.ts`, dùng cho cả hai chế độ đọc.)
 2. Font truyện tranh có dấu tiếng Việt, nhúng vào web. **Lương chọn từ bảng xem thử.**
 3. Cỡ chữ tối thiểu: **chưa chốt**. Hướng nghiên cứu: cỡ chữ tính theo kích thước ô và độ phân giải ảnh, không dùng một con số cố định; ô quá nhỏ thì cho nới khung.
-4. Xóa nét chữ gốc bằng mask + inpainting nhẹ. **(đã duyệt)** Lưu ý: model 90 MB hiện không có trên web thật → cần model nhỏ ở đợt 3 hoặc cách khác.
+4. [x] Xóa nét chữ gốc bằng mask + inpainting nhẹ. **(đã duyệt)** Làm bằng xử lý ảnh trên trình duyệt, không cần model (`components/textEraser.ts`): phân loại nền phẳng / chuyển màu / phức tạp trên dải viền quanh chữ, tách nét chữ bằng ngưỡng kép, tô lại bằng màu lan từ nền xung quanh; kết quả là "miếng vá" PNG đặt dưới chữ dịch.
 5. Nút "Xem bản gốc / bản dịch". **(đã duyệt)**
 
 ### Đợt 3 – Model riêng (song song, trong `readora-lab`)

@@ -3,6 +3,7 @@ import type {
   TranslationOverlay,
 } from '@/components/types'
 import { useEffect } from 'react'
+import { computeOverlayPaint } from '@/components/overlayPaint'
 
 type ResizeHandle =
   | 'n'
@@ -66,6 +67,9 @@ type PreviewCanvasProps = {
         fontSize: string
       }
     | null
+  getPatchStyle?: (
+    overlay: TranslationOverlay
+  ) => { left: number; top: number; width: number; height: number } | null
   getOverlayEditorStyle: (
     region: SelectionRect
   ) =>
@@ -112,6 +116,7 @@ export default function PreviewCanvas({
   onNextPage,
   onSelectPage,
   getOverlayStyle,
+  getPatchStyle,
   getOverlayEditorStyle,
 }: PreviewCanvasProps) {
   
@@ -282,6 +287,24 @@ export default function PreviewCanvas({
             </>
           )}
 
+          {/* Miếng vá xóa chữ gốc nằm dưới ô dịch. */}
+          {currentOverlays.map((overlay) => {
+            const patchStyle = overlay.patch ? getPatchStyle?.(overlay) : null
+            if (!overlay.patch || !patchStyle) return null
+            return (
+              // eslint-disable-next-line @next/next/no-img-element -- ảnh data URL nhỏ tạo trên trình duyệt
+              <img
+                key={`patch-${overlay.id}`}
+                src={overlay.patch.url}
+                alt=""
+                aria-hidden
+                draggable={false}
+                className="pointer-events-none absolute z-10 select-none"
+                style={patchStyle}
+              />
+            )
+          })}
+
           {currentOverlays.map((overlay) => {
             const style = getOverlayStyle(overlay)
 
@@ -290,12 +313,10 @@ export default function PreviewCanvas({
             return (
               <div
                 key={overlay.id}
-                className={`absolute z-20 cursor-pointer overflow-hidden bg-white text-zinc-950 ${
-                  overlay.textBox || overlay.bubbleDetected
-                    ? 'rounded-none'
-                    : 'rounded-2xl border border-white/25 shadow-sm'
-                } ${overlay.id === activeOverlayId ? 'z-30 ring-2 ring-fuchsia-400/80' : ''}`}
-                style={style}
+                className={`absolute z-20 cursor-pointer overflow-hidden ${
+                  overlay.id === activeOverlayId ? 'z-30 ring-2 ring-fuchsia-400/80' : ''
+                }`}
+                style={{ ...computeOverlayPaint(overlay), ...style }}
                 onClick={() =>
                   onOverlaySelect(overlay.id)
                 }
@@ -314,7 +335,7 @@ export default function PreviewCanvas({
               >
                 <div
                   className={`flex items-center justify-center text-center font-semibold leading-[1.15] ${
-                    overlay.textBox ? 'h-fit w-fit max-w-full bg-white p-0' : 'h-full w-full px-4 py-2'
+                    overlay.textBox ? 'h-fit w-fit max-w-full p-0' : 'h-full w-full px-4 py-2'
                   }`}
                   style={{
                     overflowWrap: 'anywhere',

@@ -16,6 +16,24 @@ const getMeasuringContext = () => {
   return measuringContext
 }
 
+// Vị trí miếng vá xóa chữ gốc trên ảnh đang hiển thị (tọa độ gốc → tọa độ màn hình).
+export const computePatchStyle = (
+  overlay: TranslationOverlay,
+  imageSize: Size,
+  displaySize: Size,
+) => {
+  const patch = overlay.patch
+  if (!patch || !imageSize.width || !imageSize.height || !displaySize.width || !displaySize.height) return null
+  const scaleX = displaySize.width / imageSize.width
+  const scaleY = displaySize.height / imageSize.height
+  return {
+    left: patch.x * scaleX,
+    top: patch.y * scaleY,
+    width: patch.width * scaleX,
+    height: patch.height * scaleY,
+  }
+}
+
 // Tính vị trí + cỡ chữ của một ô dịch trên ảnh đang hiển thị.
 // imageSize: kích thước gốc của ảnh (toạ độ overlay tính theo ảnh gốc).
 // displaySize: kích thước ảnh đang hiện trên màn hình.

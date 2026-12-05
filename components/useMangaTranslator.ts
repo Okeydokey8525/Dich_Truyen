@@ -1,6 +1,9 @@
 "use client";
 
-import { computeOverlayStyle } from "@/components/overlayLayout";
+import { computeOverlayStyle, computePatchStyle } from "@/components/overlayLayout";
+import { sampleOverlayColors } from "@/components/overlayPaint";
+import { eraseTextPatch } from "@/components/textEraser";
+import { isLatinTextInNonLatinChapter, isUntranslated } from "@/components/translationFilters";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Tesseract from "tesseract.js";
 import {
@@ -2889,9 +2892,17 @@ export default function useMangaTranslator() {
     const allSegments = (segmentsOverride ?? pendingGGSegments[translateImage.id] ?? []).filter(
       (segment) => /[\p{L}\p{N}]/u.test(segment.text) && isTranslatableBubble(segment.text),
     );
-    const segments = allSegments;
+    // Chữ Latin trong chương tiếng Nhật/Hàn/Georgia... thường là logo, credit, tên web
+    // hoặc OCR đọc nhầm hình vẽ: không gửi đi dịch, không phủ ô che mất hình.
+    const segments = allSegments.filter(
+      (segment) => !isLatinTextInNonLatinChapter(segment.text, segment.sourceLanguage || sourceLanguage),
+    );
+    if (allSegments.length > segments.length) {
+      console.info('[GG Lens translation] bỏ qua vùng chữ Latin (logo/credit):',
+        allSegments.filter((segment) => !segments.includes(segment)).map((segment) => segment.text));
+    }
     if (allSegments.length > 0 && segments.length === 0) {
-      setOcrText('Model không tạo được mask bong bóng; không ghi đè để tránh làm hỏng ảnh.');
+      setOcrText('Trang này chỉ có logo/credit, không cần dịch.');
       return;
     }
     if (segments.length === 0) {
@@ -2935,7 +2946,18 @@ export default function useMangaTranslator() {
             "google",
             { googleWebOnly: true, imageTranslation: true },
           );
-          const sourceWidth = targetElement?.naturalWidth || imageRef.current?.naturalWidth || imageSize.width;
+          if (isUntranslated(segment.text, translatedText, targetLanguage)) {
+            // Google trả lại nguyên văn hoặc chỉ phiên âm (tên riêng, logo): giữ chữ gốc.
+            translationAudit.push({
+              page: translateImage.id,
+              bubble: `${index + 1}/${segments.length}`,
+              sourceText: segment.text,
+              translatedText,
+              status: 'skipped-untranslated',
+            });
+            return;
+          }
+          const sourceWidth =targetElement?.naturalWidth || imageRef.current?.naturalWidth || imageSize.width;
           const sourceHeight = targetElement?.naturalHeight || imageRef.current?.naturalHeight || imageSize.height;
           // Dùng union nhỏ nhất của các bbox chữ OCR gốc. `segment.textBox`
           // có thể là box đã gom theo bong bóng và cao hơn vùng chữ thực tế.
@@ -3033,6 +3055,14 @@ export default function useMangaTranslator() {
             translatedText,
             opaqueBackground: hasOpaqueWhiteBackground,
             backgroundTone,
+            ...(() => {
+              const sourceImage = targetElement ?? imageRef.current;
+              if (!sourceImage) return {};
+              const colors = sampleOverlayColors(sourceImage, expandedBox, sourceWidth, sourceHeight) ?? {};
+              // Xóa nét chữ gốc theo loại nền; lỗi (ảnh khác nguồn...) thì giữ ô màu nền như cũ.
+              const patch = eraseTextPatch(sourceImage, expandedBox, sourceWidth, sourceHeight);
+              return patch ? { ...colors, patch } : colors;
+            })(),
             textBox: segment.textBox ?? segment.box,
             textBoxes: segment.textBoxes ?? [segment.textBox ?? segment.box],
           };
@@ -3487,6 +3517,8 @@ export default function useMangaTranslator() {
 
   const getOverlayStyle = (overlay: TranslationOverlay) =>
     computeOverlayStyle(overlay, imageSize, displaySize);
+  const getPatchStyle = (overlay: TranslationOverlay) =>
+    computePatchStyle(overlay, imageSize, displaySize);
 
   const getOverlayEditorStyle = (region: SelectionRect) => {
     if (!imageSize.width || !imageSize.height || !displaySize.width) {
@@ -3578,6 +3610,7 @@ export default function useMangaTranslator() {
     editorSentence,
     editorTranslation,
     getOverlayStyle,
+    getPatchStyle,
     getOverlayEditorStyle,
     handleDrop,
     handleMouseDown,

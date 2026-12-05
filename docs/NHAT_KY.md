@@ -94,3 +94,52 @@ Phát hiện cho đợt 2:
 - Cùng trang: "Manraku.ge" → giữ nguyên, "21 MI3A" → "21 cùng nhau" (OCR rác).
 
 Chưa làm: đo trên Vercel (Google có thể chặn tạm IP Vercel khi gọi nhiều; khi đó server tự dùng Chrome ẩn).
+
+## 05/12/2026 – Đợt 2B (phần 1): bỏ ô trên logo, lấy màu nền
+
+Đã làm:
+- `components/translationFilters.ts` (mới):
+  - `isLatinTextInNonLatinChapter`: chương tiếng Nhật/Hàn/Trung/Georgia/Hebrew… mà vùng chỉ có chữ Latin → không gửi dịch, không phủ ô.
+  - `isUntranslated`: bản dịch giống nguyên văn hoặc chỉ là phiên âm (so khung chữ bỏ dấu, giống ≥ 60%, bản dịch tiếng Việt không có dấu) → không phủ ô.
+- `components/overlayPaint.ts` (mới): `sampleOverlayColors` lấy trung vị màu của dải viền quanh khung chữ, chọn chữ đen/trắng theo độ sáng; `computeOverlayPaint` cho nền, màu chữ, bo góc 6 px, viền mờ cùng màu nền, bóng chữ.
+- `TranslationOverlay` thêm `fillColor`, `textColor`; `useMangaTranslator` gắn bộ lọc + lấy màu khi tạo ô dịch; `LongStripReader` và `PreviewCanvas` bỏ `bg-white` cố định.
+
+Kiểm tra (dev server ở máy):
+- Chương 21 (tiếng Georgia) trang 3: bỏ qua "Tamamy Smint Alammaba" (logo tên truyện), "Manraku.ge", "21 MI3A"; logo hiện rõ, không còn ô trắng. Ảnh: `sau-logo-chuong21.jpg` (scratchpad phiên).
+- Chương 46 (tiếng Hebrew) trang 2: nền xanh nhạt → ô lấy màu rgb(241, 250, 241) và rgb(238, 250, 239), hòa vào nền. Bóng thoại trắng vẫn ra trắng. Chế độ từng trang dùng cùng màu.
+- Độ giống "Tamamy Smint Alammaba" / "Tamami Samina El Mba" = 0,63 (≥ 0,6 → bỏ); "Sung Jinwoo" / "Sung Jin Woo" = 1,0; câu dịch thật 0,0–0,2.
+- `tsc` pass; 2 file mới 0 lỗi lint; `useMangaTranslator.ts` vẫn 3 lỗi cũ (`performance.now`), không thêm lỗi.
+
+Còn thấy:
+- Ô dịch đúng bằng khung chữ OCR nên có chỗ còn lộ một mẩu nét chữ gốc ở mép (chương 46 trang 2) → mục 4 (xóa nét chữ gốc).
+- Chưa gặp trang nền tối thật để xem chữ trắng (logic: độ sáng nền < 140 → chữ trắng).
+- Bộ lọc chữ Latin sẽ bỏ cả tiếng động/câu tiếng Anh thật trong truyện tiếng Nhật (hiếm); nếu cần dịch thì dùng chế độ "Từng trang · sửa bản dịch".
+
+## 05/12/2026 – Đợt 2B (phần 2): xóa nét chữ gốc (mục 2.4)
+
+Cách làm (`components/textEraser.ts`, chạy trên trình duyệt, không cần model):
+1. Cắt vùng khung chữ + lề (30% cạnh ngắn, 6–32 px), thu nhỏ tối đa 360 px để chạy nhanh.
+2. Đo nền trên dải viền quanh khung bằng thống kê chịu nhiễu: trung vị màu; mặt phẳng màu khớp 2 lượt (lượt 2 bỏ điểm lệch xa).
+   - **phẳng**: ≥ 75% điểm viền gần trung vị, độ lệch < 10
+   - **chuyển màu**: ≥ 75% điểm gần mặt phẳng màu, độ lệch < 16
+   - **phức tạp**: còn lại
+3. Phẳng / chuyển màu: ngưỡng kép.
+   - Điểm lệch mạnh trong khung là hạt giống.
+   - Lan sang các điểm lệch nhẹ dính liền (viền sáng quanh chữ, đuôi nét thò ra ngoài khung), giới hạn 25% cạnh ngắn ra ngoài khung.
+   - Nới mask theo cỡ chữ, tô bằng màu lan từ nền sát bên (kim tự tháp thu nhỏ + làm mịn).
+4. Phức tạp: tô lại cả khung chữ (và đuôi nét khác hẳn màu nền) bằng màu lan từ xung quanh.
+5. Khi nền có một màu chiếm đa số, chỉ lan màu từ các điểm gần màu đó (bỏ viền gai đen của bóng thoại).
+6. Mép miếng vá mờ dần; lưu PNG (WebP làm lệch màu, lộ khung).
+
+Ô dịch có miếng vá thì nền trong suốt, chữ có bóng ngược màu (`overlayPaint.ts`). `LongStripReader` và `PreviewCanvas` vẽ miếng vá dưới ô dịch (`computePatchStyle`, `getPatchStyle`).
+
+Kiểm tra (chương 46, tiếng Hebrew):
+- **Trang 2 (tiêu đề trên nền quầng xanh):** chữ Hebrew bị xóa sạch, không còn ô. Các lần thử trước còn chấm tím (đuôi nét) và bóng trắng hình chữ (viền phát sáng); đã sửa bằng ngưỡng kép + lan đuôi nét.
+- **Trang 5:** 8/9 bóng thoại nhận là nền phẳng, xóa sạch. Bóng viền gai nhận là phức tạp. Lần đầu bị vệt xám vì lan màu từ gai đen; đã sửa bằng chỉ lan từ màu nền chính.
+- Mỗi miếng vá 1–15 KB.
+- `tsc` pass; lint: file mới 0 lỗi; `ReaderPage` 13 lỗi / `PreviewCanvas` 0 / `useMangaTranslator` 3, đều bằng bản trước khi sửa.
+
+Còn thấy:
+- Vòng trang trí dính liền chữ (vòng quanh số "46") bị xóa theo.
+- Chữ gốc sát viền gai: phần gai ở đáy bóng bị làm mềm.
+- Chưa thử trang nền tối thật và nền chấm tram dày.

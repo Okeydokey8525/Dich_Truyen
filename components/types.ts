@@ -16,6 +16,11 @@ export type TranslationOverlay = {
   bubblePoints?: Array<{ x: number; y: number }>
   opaqueBackground?: boolean
   backgroundTone?: 'light' | 'dark'
+  // Màu nền lấy quanh vùng chữ và màu chữ tương phản (đợt 2); thiếu thì dùng nền trắng, chữ đen.
+  fillColor?: string
+  textColor?: string
+  // Miếng vá đã xóa nét chữ gốc (ảnh nhỏ, tọa độ theo ảnh gốc), đặt dưới chữ dịch.
+  patch?: { url: string; x: number; y: number; width: number; height: number; mode?: 'flat' | 'gradient' | 'complex' }
   textBox?: SelectionRect
   textBoxes?: SelectionRect[]
 }

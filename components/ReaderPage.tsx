@@ -59,6 +59,7 @@ function ReaderPageContent() {
     editorSentence,
     editorTranslation,
     getOverlayStyle,
+    getPatchStyle,
     getOverlayEditorStyle,
     handleDrop,
     handleMouseDown,
@@ -1362,6 +1363,7 @@ function ReaderPageContent() {
                   onNextPage={() => changeReaderPage(1)}
                   onSelectPage={selectPage}
                   getOverlayStyle={getOverlayStyle}
+                  getPatchStyle={getPatchStyle}
                   getOverlayEditorStyle={
                     getOverlayEditorStyle
                   }

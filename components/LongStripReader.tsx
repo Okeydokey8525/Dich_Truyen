@@ -1,7 +1,8 @@
 'use client'
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { computeOverlayStyle, type Size } from '@/components/overlayLayout'
+import { computeOverlayStyle, computePatchStyle, type Size } from '@/components/overlayLayout'
+import { computeOverlayPaint } from '@/components/overlayPaint'
 import type { TranslationOverlay, UploadedImage } from '@/components/types'
 
 export type StripPageStatus = 'translating' | 'done'
@@ -57,7 +58,11 @@ const StripPage = memo(function StripPage({ image, index, overlays, status, eage
   }, [rememberNaturalSize])
 
   const overlayStyles = useMemo(
-    () => overlays.map((overlay) => ({ overlay, style: computeOverlayStyle(overlay, naturalSize, displaySize) })),
+    () => overlays.map((overlay) => ({
+      overlay,
+      style: computeOverlayStyle(overlay, naturalSize, displaySize),
+      patchStyle: computePatchStyle(overlay, naturalSize, displaySize),
+    })),
     [overlays, naturalSize, displaySize],
   )
 
@@ -83,19 +88,33 @@ const StripPage = memo(function StripPage({ image, index, overlays, status, eage
         className="block h-auto w-full select-none"
       />
 
+      {/* Miếng vá xóa chữ gốc nằm dưới ô dịch. */}
+      {overlayStyles.map(({ overlay, patchStyle }) =>
+        overlay.patch && patchStyle ? (
+          // eslint-disable-next-line @next/next/no-img-element -- ảnh data URL nhỏ tạo trên trình duyệt
+          <img
+            key={`patch-${overlay.id}`}
+            src={overlay.patch.url}
+            alt=""
+            aria-hidden
+            data-erase-mode={overlay.patch.mode}
+            draggable={false}
+            className="pointer-events-none absolute z-[5] select-none"
+            style={patchStyle}
+          />
+        ) : null)}
+
       {overlayStyles.map(({ overlay, style }) => {
         if (!style) return null
         return (
           <div
             key={overlay.id}
-            className={`pointer-events-none absolute z-10 overflow-hidden bg-white text-zinc-950 ${
-              overlay.textBox || overlay.bubbleDetected ? 'rounded-none' : 'rounded-2xl border border-white/25 shadow-sm'
-            }`}
-            style={style}
+            className="pointer-events-none absolute z-10 overflow-hidden"
+            style={{ ...computeOverlayPaint(overlay), ...style }}
           >
             <div
               className={`flex items-center justify-center text-center font-semibold leading-[1.15] ${
-                overlay.textBox ? 'h-fit w-fit max-w-full bg-white p-0' : 'h-full w-full px-4 py-2'
+                overlay.textBox ? 'h-fit w-fit max-w-full p-0' : 'h-full w-full px-4 py-2'
               }`}
               style={{ overflowWrap: 'anywhere', wordBreak: 'break-word' }}
             >
