@@ -156,3 +156,23 @@ Kiểm tra (chương 46, Chrome ẩn chụp tự động):
 - Cuộn dọc: 27 ô dịch + 27 miếng vá → bấm "Bản gốc" còn 0 / 0, chữ Hebrew gốc hiện lại → bấm "Bản dịch" về 27 / 27.
 - Từng trang: 5 miếng vá → 0 khi bật bản gốc.
 - `tsc` pass; lint `ReaderPage.tsx` 13 lỗi / 9 cảnh báo, bằng trước khi sửa.
+
+## 05/12/2026 – Thử trên Vercel cá nhân (sau Đợt 1, 1b, 2A, 2B)
+
+Lương tạo repo `Okeydokey8525/Dich_Truyen` (remote `ca-nhan` ở máy), đẩy nhánh `toi-uu/dot-1-tai-nhanh` làm `main`, import vào Vercel Hobby (project `dich-truyen`, preset Next.js, thêm `PUPPETEER_SKIP_DOWNLOAD=true`). Build xong ~1 phút. Link: https://dich-truyen-nu.vercel.app
+
+Số đo từ máy Lương (curl / node, đo 2 lần, lần đầu có khởi động nguội):
+
+| | Web thật readora.ddns.net | Bản mới trên Vercel |
+|---|---|---|
+| Trang chủ (HTML) | 0,5–2,3 s | 0,4–1,6 s |
+| `/api/mangadex?action=home` | 2,6–4,3 s | 0,5–2,0 s |
+| Mở chương 46 (`/api/fetch-manga`) | 11,3–13,6 s, 25 MB | 0,9–1,8 s, 2 KB (danh sách link ảnh) |
+| Một ảnh trang 2 qua `/api/image-proxy` (2,8 MB) | (nằm trong gói 25 MB) | 1,5–2,9 s |
+| Dịch 1 trang 3 bóng thoại, câu mới | 7,4–12,5 s (Chrome ẩn) | 1,0–1,9 s (api-x) |
+
+- Trên Vercel, 18 câu mới đều qua `google-translate-api-x`, không lần nào bị Google chặn (429) trong lần thử này.
+- Trang đọc trên Vercel: Lens + dịch + xóa chữ chạy đúng (chương 46 trang 1: chữ Hebrew được xóa, chữ dịch hiện trên nền trắng). Nút "Bản gốc" có mặt.
+- `/models/comic-text-detector.onnx` vẫn 404 trên Vercel (đúng như dự kiến, `.vercelignore`).
+- Bộ nhớ dịch trên Vercel đọc được bản có sẵn trong repo nhưng không ghi thêm được (thư mục chỉ đọc) → Đợt 4.
+- Chưa đo PageSpeed.
