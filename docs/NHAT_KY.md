@@ -291,3 +291,12 @@ Kiểm tra (local, Puppeteer, 1366 px và 390 px):
 - `tsc` pass; lint không thêm lỗi ở file nào (trang chủ còn 1 cảnh báo `<img>`, trước là 6).
 
 Còn lại (5C-2): trang truyện, tìm kiếm, giới thiệu, nguồn, ủng hộ và chân trang vẫn nền tối dưới đầu trang trắng.
+
+## 06/12/2026 – Đợt 5C-2: chuyển nốt các trang sang nền sáng
+
+Đã làm:
+- Trang truyện, tìm kiếm, giới thiệu, nguồn truyện, ủng hộ, quyền riêng tư và phần mô tả truyện (`MangaDescription`) đổi sang bộ màu mẫu C: nền `#eef0f4`, thẻ trắng, chữ `#1f2330`, điểm nhấn tím `#4b43c9`. Đổi bằng một bảng ánh xạ lớp màu (165 lớp), không còn sót lớp màu tối nào.
+- Chân trang (`app/layout.tsx`) thành dải trắng có viền trên, chữ xám `#5b6170`.
+- Trình đọc giữ nền tối như cũ (đọc truyện đỡ chói).
+
+Kiểm tra (local, Puppeteer, 1366 px và 390 px): 6 trang đều có nền `rgb(238,240,244)`, chân trang trắng, không tràn ngang. `tsc` pass; lint 8 file không thêm lỗi.

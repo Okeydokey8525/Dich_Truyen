@@ -58,12 +58,12 @@ export default function RootLayout({
         </div>
         {children}
 
-        <div className="mt-6 text-center text-sm text-zinc-500">
+        <footer className="border-t border-[#dfe2ea] bg-white px-4 py-5 text-center text-sm text-[#5b6170]">
           <span>Hỗ trợ • Liên hệ • Góp ý:</span>{' '}
           
           <a
             href="mailto:tranthanhnguyenviet@gmail.com"
-            className="underline underline-offset-4 hover:text-white"
+            className="underline underline-offset-4 hover:text-[#4b43c9]"
           >
             tranthanhnguyenviet@gmail.com
           </a>
@@ -72,11 +72,11 @@ export default function RootLayout({
 
           <a
             href="/privacy"
-            className="hover:text-white"
+            className="hover:text-[#4b43c9]"
           >
             Quyền riêng tư
           </a>
-        </div>
+        </footer>
       </body>
     </html>
   )
