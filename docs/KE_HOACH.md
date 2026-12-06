@@ -85,6 +85,7 @@ Chia 4 phần (Lương duyệt 05/12, làm 5A trước):
   - **5C-1** [x] Đầu trang mới (trắng + thanh danh mục tím), trang chủ, trang danh mục, Tủ truyện; lọc Manga/Manhwa/Manhua.
   - **5C-2** [x] Chuyển nốt trang truyện, tìm kiếm, giới thiệu, nguồn, ủng hộ, chân trang sang nền sáng; trình đọc giữ nền tối.
 - **5D** [x] Tùy chọn đọc: độ rộng trang, khoảng cách, nền, cỡ chữ + font bản dịch (gộp mục 2.2).
+- **5E** [x] Cuộn dọc tự dịch nối tiếp tới hết chương: ưu tiên trang đang đọc + 2 trang kế, xong thì dịch tiếp các trang sau mà không cần cuộn (Lương yêu cầu 06/12; đổi so với đợt 1b "không dịch dồn cả chương").
 
 ### Đợt 6 – Máy xử lý việc nặng (chỉ khi số đo cho thấy cần)
 Oracle Always Free hoặc VPS, hàng đợi cho Chrome ẩn / OCR / model; Vercel vẫn lo phần web.

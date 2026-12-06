@@ -475,14 +475,16 @@ function ReaderPageContent() {
     })
   }, [backgroundTranslationJob, images, isFetchingUrl, isProcessing, scanWithGGLens, stripQueueTick])
 
-  // Hàng đợi dịch của chế độ cuộn dọc: chỉ dịch trang đang đọc và 2 trang kế tiếp,
-  // lần lượt từng trang. Đỡ tốn lượt gọi Lens/Google hơn dịch dồn cả chương.
+  // Hàng đợi dịch của chế độ cuộn dọc, lần lượt từng trang:
+  // ưu tiên trang đang đọc + 2 trang kế; xong thì tự dịch tiếp các trang sau tới hết chương
+  // (đợt 5E, theo yêu cầu 06/12) để người đọc cuộn xuống là đã có bản dịch.
   useEffect(() => {
     if (readerLayout !== 'strip' || !pageActiveRef.current || autoImageProcessStage !== 'idle') return
     if (isFetchingUrl || isProcessing || stripBusyRef.current || images.length === 0) return
-    const target = [stripIndex, stripIndex + 1, stripIndex + 2]
-      .map((index) => images[index])
-      .find((image) => image && !attemptedPageIdsRef.current.has(image.id))
+    const notAttempted = (image: UploadedImage | undefined): image is UploadedImage =>
+      Boolean(image) && !attemptedPageIdsRef.current.has(image!.id)
+    const target = [stripIndex, stripIndex + 1, stripIndex + 2].map((index) => images[index]).find(notAttempted)
+      ?? images.slice(stripIndex + 3).find(notAttempted)
     if (!target) return
 
     attemptedPageIdsRef.current.add(target.id)

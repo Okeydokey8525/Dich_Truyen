@@ -310,3 +310,10 @@ Kiểm tra (local, Puppeteer, 1366 px và 390 px): 6 trang đều có nền `rgb
 - `computeOverlayStyle` nhận thêm phông và hệ số cỡ chữ; vẫn tự thu nhỏ chữ cho vừa khung thoại, nên chữ "Rất lớn" chỉ lớn khi khung còn chỗ.
 
 Kiểm tra (local, Puppeteer, 1366 px và 390 px): mặc định nền đen, rộng 800 px, khoảng cách 0; chọn Hẹp + Lớn + Trắng + Rất lớn + Có chân thì nền `rgb(244,245,248)`, rộng 600 px, khoảng cách 24 px, phông Times New Roman, cỡ chữ 22 → 28,6 px (máy tính); tải lại trang vẫn giữ. Không tràn ngang. `tsc` pass; lint không thêm lỗi (ReaderPage vẫn 13E/9W như trước, 4 file còn lại 0).
+
+## 06/12/2026 – Đợt 5E: cuộn dọc tự dịch nối tiếp
+
+- Trước: chỉ dịch trang đang đọc + 2 trang kế, dịch xong thì dừng tới khi người đọc cuộn xuống.
+- Sau: vẫn ưu tiên 3 trang quanh chỗ đang đọc; khi 3 trang đó xong thì tự dịch tiếp các trang sau (lần lượt từng trang) tới hết chương. Cuộn tới đâu thì ưu tiên lại 3 trang ở đó.
+- Đánh đổi: mở chương mà chỉ đọc vài trang vẫn tốn lượt Lens/Google cho cả chương; cache cả trang (đợt 4B) giúp người sau không tốn lại.
+- Kiểm tra (local, chương 46, 11 trang, không cuộn): cả 11 trang được xử lý trong ~38 s (11 lần hỏi cache trang, 11 lần dịch). `tsc` pass; lint ReaderPage không đổi.
