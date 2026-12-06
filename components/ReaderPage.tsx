@@ -17,6 +17,7 @@ import {
   ArrowUp,
   RefreshCw,
   Search,
+  SlidersHorizontal,
 } from 'lucide-react'
 import PreviewCanvas from '@/components/PreviewCanvas'
 import LongStripReader, { type StripPageStatus } from '@/components/LongStripReader'
@@ -35,6 +36,8 @@ const NO_OVERLAYS_BY_IMAGE: Record<string, TranslationOverlay[]> = {}
 import { createReadoraJobId, getReadoraRequestHeaders } from '@/lib/clientRequestIdentity'
 import { trackEvent } from '@/lib/analytics'
 import { recordReading } from '@/lib/library'
+import { readerBackgroundColor, useReaderPrefs } from '@/lib/readerPrefs'
+import ReaderSettingsPanel from '@/components/ReaderSettingsPanel'
 
 function ReaderPageContent() {
   const searchParams = useSearchParams()
@@ -152,6 +155,9 @@ function ReaderPageContent() {
   const [canLoadMoreImages, setCanLoadMoreImages] = useState(false)
   // true = xem ảnh gốc (ẩn lớp dịch); việc dịch vẫn chạy ngầm để bật lại là có ngay.
   const [showOriginal, setShowOriginal] = useState(false)
+  // Đợt 5D: tùy chọn đọc (bề rộng, khoảng cách, nền, chữ dịch) lưu trên máy.
+  const readerPrefs = useReaderPrefs()
+  const [readerPrefsOpen, setReaderPrefsOpen] = useState(false)
   // Đợt 5A: nút nổi chỉ hiện khi phần đầu trang (ô tìm kiếm, nút chế độ đọc) đã cuộn khỏi màn hình.
   const [scrolledPastHeader, setScrolledPastHeader] = useState(false)
   useEffect(() => {
@@ -1033,8 +1039,12 @@ function ReaderPageContent() {
     window.setTimeout(scrollToResume, 1200)
   }, [resumePage, images.length, readerLayout])
 
+  const stripReading = translatorMode === 'image' && readerLayout === 'strip'
+  const lightReaderBackground = stripReading && readerPrefs.background === 'white'
+
   return (
     <main
+      style={stripReading ? { backgroundColor: readerBackgroundColor(readerPrefs) } : undefined}
       className={`min-h-screen overflow-x-hidden ${
         theme === 'dark'
           ? 'bg-black text-white'
@@ -1141,8 +1151,8 @@ function ReaderPageContent() {
 
           {/* Tabs - chỉ giữ Image và Text */}
           <section className="mb-6 text-center">
-            <h1 className="text-2xl font-black text-zinc-100 sm:text-3xl">{mangaDexNavigation?.chapter || readerChapter ? `Chương ${mangaDexNavigation?.chapter || readerChapter}` : 'Đang đọc chương'}</h1>
-            {(mangaDexNavigation?.title || readerChapterTitle) && <p className="mt-1 text-sm text-zinc-400">{mangaDexNavigation?.title || readerChapterTitle}</p>}
+            <h1 className={`text-2xl font-black sm:text-3xl ${lightReaderBackground ? 'text-[#1f2330]' : 'text-zinc-100'}`}>{mangaDexNavigation?.chapter || readerChapter ? `Chương ${mangaDexNavigation?.chapter || readerChapter}` : 'Đang đọc chương'}</h1>
+            {(mangaDexNavigation?.title || readerChapterTitle) && <p className={`mt-1 text-sm ${lightReaderBackground ? 'text-[#4a5060]' : 'text-zinc-400'}`}>{mangaDexNavigation?.title || readerChapterTitle}</p>}
             <div className="mt-7 grid grid-cols-[1fr_auto_1fr] items-center bg-[#242424] px-3 py-3 text-sm font-semibold text-zinc-300">
               <button type="button" onClick={() => void navigateWebtoonChapter(-1)} className="justify-self-start hover:text-white">‹ Chương trước</button>
               {readerMangaId ? <Link href={`/manga/${readerMangaId}`} className="hover:text-white">Mục lục</Link> : <button type="button" onClick={() => window.history.back()} className="hover:text-white">Mục lục</button>}
@@ -1166,6 +1176,17 @@ function ReaderPageContent() {
                 >
                   {showOriginal ? 'Đang xem bản gốc · bật bản dịch' : 'Xem bản gốc'}
                 </button>
+                {readerLayout === 'strip' && (
+                  <button
+                    type="button"
+                    aria-expanded={readerPrefsOpen}
+                    onClick={() => setReaderPrefsOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[#242424] px-4 py-2 font-semibold text-zinc-300 transition hover:text-white"
+                  >
+                    <SlidersHorizontal className="h-3.5 w-3.5" />
+                    Tùy chọn đọc
+                  </button>
+                )}
               </div>
             )}
           </section>
@@ -1185,8 +1206,13 @@ function ReaderPageContent() {
               <button type="button" onClick={() => switchReaderLayout('page')} className="rounded-full bg-white/10 px-2.5 py-1 font-semibold hover:bg-white/20">
                 Sửa trang này
               </button>
+              <button type="button" aria-label="Tùy chọn đọc" title="Tùy chọn đọc" onClick={() => setReaderPrefsOpen(true)} className="rounded-full bg-white/10 p-1.5 hover:bg-white/20">
+                <SlidersHorizontal className="h-3.5 w-3.5" />
+              </button>
             </div>
           )}
+
+          {readerPrefsOpen && stripReading && <ReaderSettingsPanel prefs={readerPrefs} onClose={() => setReaderPrefsOpen(false)} />}
 
           <div className="hidden">
             <div
@@ -1366,6 +1392,7 @@ function ReaderPageContent() {
                     pageStatus={pageStatus}
                     onVisibleIndexChange={handleStripVisibleIndex}
                     scrollRequest={stripScrollRequest}
+                    prefs={readerPrefs}
                     footer={images.length > 0 && !isFetchingUrl ? (
                       <div className="mt-6 rounded-2xl bg-[#242424] px-4 py-6 text-center">
                         {canLoadMoreImages ? (

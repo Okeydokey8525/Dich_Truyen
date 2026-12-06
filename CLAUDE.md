@@ -58,6 +58,8 @@ The `next.config.ts` COOP/COEP headers (`same-origin` / `credentialless`) are re
 
 **Other pages:** `app/manga/[id]`, `app/titles/[category]`, `app/search`, `app/sources`, `app/support` (donations via `/api/payos/create-link`, PayOS), `about`, `privacy`, `robots.ts`, `sitemap.ts`, `app/tu-truyen` (library page).
 
+**Reader options (client only):** `lib/readerPrefs.ts` stores width / page gap / background / translation font scale + font in localStorage `readora-reader-prefs-v1` (`useReaderPrefs()`); `components/ReaderSettingsPanel.tsx` edits them. They apply to the strip layout only: `LongStripReader` takes a `prefs` prop and passes `{ fontFamily, fontScale }` to `computeOverlayStyle` (optional 4th arg; the page/canvas layout keeps the defaults).
+
 **Reading history / follows (client only):** `lib/library.ts` keeps history (manga → chapter + page), follows and read chapters in localStorage `readora-library-v1`, read through `useLibrary()` (`useSyncExternalStore`, empty server snapshot). The reader records progress; `&page=N` in the reader URL resumes at that page (strip layout only). Used by `app/manga/[id]`, `components/ContinueReading` (home) and `/tu-truyen`. Shared header: `components/ReadoraHeaderWithSources`. Client analytics: `lib/analytics.ts` (`trackEvent`) + `components/AnalyticsTracker`; per-job request headers from `lib/clientRequestIdentity.ts`.
 
 Path alias: `@/*` → repo root.

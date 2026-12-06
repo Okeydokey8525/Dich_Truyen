@@ -300,3 +300,13 @@ Còn lại (5C-2): trang truyện, tìm kiếm, giới thiệu, nguồn, ủng h
 - Trình đọc giữ nền tối như cũ (đọc truyện đỡ chói).
 
 Kiểm tra (local, Puppeteer, 1366 px và 390 px): 6 trang đều có nền `rgb(238,240,244)`, chân trang trắng, không tràn ngang. `tsc` pass; lint 8 file không thêm lỗi.
+
+## 06/12/2026 – Đợt 5D: tùy chọn đọc
+
+Đã làm:
+- Nút "Tùy chọn đọc" ở thanh công cụ đầu chương và nút bánh răng trong thanh nổi; mở bảng (điện thoại: trượt từ dưới lên; máy tính: hộp giữa màn hình).
+- 5 tùy chọn: bề rộng trang (Hẹp 600 / Vừa 800 / Rộng 1000 px / Tràn màn hình), khoảng cách giữa trang (0 / 8 / 24 px), màu nền (đen / xám / trắng), cỡ chữ bản dịch (85 / 100 / 115 / 130 %), kiểu chữ (truyện tranh / không chân / có chân — chỉ dùng phông có sẵn trên máy). Có nút "Đặt lại mặc định".
+- Lưu ở localStorage `readora-reader-prefs-v1` (`lib/readerPrefs.ts`). Chỉ áp cho chế độ cuộn dọc; chế độ từng trang (sửa bản dịch) giữ mặc định.
+- `computeOverlayStyle` nhận thêm phông và hệ số cỡ chữ; vẫn tự thu nhỏ chữ cho vừa khung thoại, nên chữ "Rất lớn" chỉ lớn khi khung còn chỗ.
+
+Kiểm tra (local, Puppeteer, 1366 px và 390 px): mặc định nền đen, rộng 800 px, khoảng cách 0; chọn Hẹp + Lớn + Trắng + Rất lớn + Có chân thì nền `rgb(244,245,248)`, rộng 600 px, khoảng cách 24 px, phông Times New Roman, cỡ chữ 22 → 28,6 px (máy tính); tải lại trang vẫn giữ. Không tràn ngang. `tsc` pass; lint không thêm lỗi (ReaderPage vẫn 13E/9W như trước, 4 file còn lại 0).

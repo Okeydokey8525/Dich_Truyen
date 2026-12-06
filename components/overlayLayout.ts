@@ -42,6 +42,8 @@ export const computeOverlayStyle = (
   overlay: TranslationOverlay,
   imageSize: Size,
   displaySize: Size,
+  // Tùy chọn đọc (đợt 5D): phông và hệ số cỡ chữ. Bỏ trống = như cũ (chế độ từng trang dùng mặc định).
+  options?: { fontFamily?: string; fontScale?: number },
 ) => {
   if (!imageSize.width || !imageSize.height || !displaySize.width || !displaySize.height) {
     return null
@@ -58,7 +60,8 @@ export const computeOverlayStyle = (
   const horizontalPadding = 2
   const verticalPadding = 2
 
-  const fontFamily = OVERLAY_FONT_FAMILY
+  const fontFamily = options?.fontFamily || OVERLAY_FONT_FAMILY
+  const fontScale = options?.fontScale ?? 1
   // Nội dung có padding riêng khi hiển thị. Trừ phần đó ra trước
   // khi đo, nếu không phép đo sẽ luôn rộng/cao hơn vùng thật.
   const contentPaddingX = exactTextRegion ? 8 : 32
@@ -114,7 +117,8 @@ export const computeOverlayStyle = (
 
   const sourceLineCount = Math.max(1, overlay.textBoxes?.length ?? 1)
   const sourceLineHeight = Math.max(10, scaledHeight / sourceLineCount)
-  const preferredFontSize = Math.min(22, Math.max(12, sourceLineHeight * 0.92))
+  // Vẫn thu nhỏ dần cho vừa khung bên dưới, nên chữ lớn chỉ lớn khi khung còn chỗ.
+  const preferredFontSize = Math.min(22 * fontScale, Math.max(12, sourceLineHeight * 0.92) * fontScale)
   let fontSize = preferredFontSize
   let measured = measureText(fontSize)
   const minimumFontSize = 4

@@ -1,0 +1,112 @@
+'use client'
+
+// Tùy chọn đọc (đợt 5D): bề rộng trang, khoảng cách giữa các trang, màu nền, cỡ chữ và kiểu chữ bản dịch.
+// Lưu trong localStorage của máy người đọc; chỉ áp dụng cho chế độ cuộn dọc.
+import { useSyncExternalStore } from 'react'
+
+export type ReaderWidth = 'narrow' | 'normal' | 'wide' | 'full'
+export type ReaderGap = 0 | 8 | 24
+export type ReaderBackground = 'black' | 'gray' | 'white'
+export type ReaderFont = 'comic' | 'sans' | 'serif'
+export type ReaderPrefs = {
+  width: ReaderWidth
+  gap: ReaderGap
+  background: ReaderBackground
+  fontScale: number // 0.85 | 1 | 1.15 | 1.3
+  font: ReaderFont
+}
+
+export const DEFAULT_READER_PREFS: ReaderPrefs = { width: 'normal', gap: 0, background: 'black', fontScale: 1, font: 'comic' }
+
+export const WIDTH_OPTIONS: { value: ReaderWidth; label: string; maxWidth: string }[] = [
+  { value: 'narrow', label: 'Hẹp', maxWidth: '600px' },
+  { value: 'normal', label: 'Vừa', maxWidth: '800px' },
+  { value: 'wide', label: 'Rộng', maxWidth: '1000px' },
+  { value: 'full', label: 'Tràn màn hình', maxWidth: '100%' },
+]
+export const GAP_OPTIONS: { value: ReaderGap; label: string }[] = [
+  { value: 0, label: 'Liền' },
+  { value: 8, label: 'Nhỏ' },
+  { value: 24, label: 'Lớn' },
+]
+export const BACKGROUND_OPTIONS: { value: ReaderBackground; label: string; color: string }[] = [
+  { value: 'black', label: 'Đen', color: '#000000' },
+  { value: 'gray', label: 'Xám', color: '#2a2b30' },
+  { value: 'white', label: 'Trắng', color: '#f4f5f8' },
+]
+export const FONT_SCALE_OPTIONS: { value: number; label: string }[] = [
+  { value: 0.85, label: 'Nhỏ' },
+  { value: 1, label: 'Vừa' },
+  { value: 1.15, label: 'Lớn' },
+  { value: 1.3, label: 'Rất lớn' },
+]
+// Chỉ dùng phông có sẵn trên máy, không tải thêm phông web.
+export const FONT_OPTIONS: { value: ReaderFont; label: string; family: string }[] = [
+  { value: 'comic', label: 'Truyện tranh', family: '"Comic Sans MS", "Comic Neue", "Arial Rounded MT Bold", "Trebuchet MS", Arial, sans-serif' },
+  { value: 'sans', label: 'Không chân', family: '"Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif' },
+  { value: 'serif', label: 'Có chân', family: '"Times New Roman", Georgia, "Noto Serif", serif' },
+]
+
+export const readerMaxWidth = (prefs: ReaderPrefs) => WIDTH_OPTIONS.find((o) => o.value === prefs.width)?.maxWidth ?? '800px'
+export const readerBackgroundColor = (prefs: ReaderPrefs) => BACKGROUND_OPTIONS.find((o) => o.value === prefs.background)?.color ?? '#000000'
+export const readerFontFamily = (prefs: ReaderPrefs) => FONT_OPTIONS.find((o) => o.value === prefs.font)?.family ?? FONT_OPTIONS[0].family
+
+const KEY = 'readora-reader-prefs-v1'
+const CHANGE_EVENT = 'readora-reader-prefs-change'
+
+let cachedRaw: string | null | undefined
+let cachedValue: ReaderPrefs = DEFAULT_READER_PREFS
+
+function pick<T>(value: unknown, allowed: readonly T[], fallback: T): T {
+  return allowed.includes(value as T) ? (value as T) : fallback
+}
+
+function readPrefs(): ReaderPrefs {
+  if (typeof window === 'undefined') return DEFAULT_READER_PREFS
+  let raw: string | null = null
+  try {
+    raw = window.localStorage.getItem(KEY)
+  } catch {
+    return cachedValue
+  }
+  if (raw === cachedRaw) return cachedValue
+  cachedRaw = raw
+  try {
+    const p = raw ? (JSON.parse(raw) as Partial<ReaderPrefs>) : {}
+    const d = DEFAULT_READER_PREFS
+    cachedValue = {
+      width: pick(p.width, WIDTH_OPTIONS.map((o) => o.value), d.width),
+      gap: pick(p.gap, GAP_OPTIONS.map((o) => o.value), d.gap),
+      background: pick(p.background, BACKGROUND_OPTIONS.map((o) => o.value), d.background),
+      fontScale: pick(p.fontScale, FONT_SCALE_OPTIONS.map((o) => o.value), d.fontScale),
+      font: pick(p.font, FONT_OPTIONS.map((o) => o.value), d.font),
+    }
+  } catch {
+    cachedValue = DEFAULT_READER_PREFS
+  }
+  return cachedValue
+}
+
+export function setReaderPrefs(patch: Partial<ReaderPrefs> | null) {
+  const next = patch ? { ...readPrefs(), ...patch } : DEFAULT_READER_PREFS
+  try {
+    window.localStorage.setItem(KEY, JSON.stringify(next))
+  } catch {
+    // Hết dung lượng hoặc chế độ riêng tư: bỏ qua, tùy chọn chỉ giữ trong phiên này.
+    cachedRaw = undefined
+    cachedValue = next
+  }
+  window.dispatchEvent(new Event(CHANGE_EVENT))
+}
+
+function subscribe(onChange: () => void) {
+  const onStorage = (event: StorageEvent) => { if (event.key === KEY) onChange() }
+  window.addEventListener(CHANGE_EVENT, onChange)
+  window.addEventListener('storage', onStorage)
+  return () => {
+    window.removeEventListener(CHANGE_EVENT, onChange)
+    window.removeEventListener('storage', onStorage)
+  }
+}
+
+export const useReaderPrefs = () => useSyncExternalStore(subscribe, readPrefs, () => DEFAULT_READER_PREFS)

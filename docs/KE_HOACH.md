@@ -84,7 +84,7 @@ Chia 4 phần (Lương duyệt 05/12, làm 5A trước):
 - **5C** Thiết kế lại theo bộ quy chuẩn chung. Lương chọn mẫu C (bố cục kiểu web truyện Việt, tham khảo TruyenQQ, giữ màu tím Readora, nền sáng).
   - **5C-1** [x] Đầu trang mới (trắng + thanh danh mục tím), trang chủ, trang danh mục, Tủ truyện; lọc Manga/Manhwa/Manhua.
   - **5C-2** [x] Chuyển nốt trang truyện, tìm kiếm, giới thiệu, nguồn, ủng hộ, chân trang sang nền sáng; trình đọc giữ nền tối.
-- **5D** Tùy chọn đọc: độ rộng trang, khoảng cách, nền, cỡ chữ + font bản dịch (gộp mục 2.2).
+- **5D** [x] Tùy chọn đọc: độ rộng trang, khoảng cách, nền, cỡ chữ + font bản dịch (gộp mục 2.2).
 
 ### Đợt 6 – Máy xử lý việc nặng (chỉ khi số đo cho thấy cần)
 Oracle Always Free hoặc VPS, hàng đợi cho Chrome ẩn / OCR / model; Vercel vẫn lo phần web.

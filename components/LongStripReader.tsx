@@ -4,6 +4,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode
 import { computeOverlayStyle, computePatchStyle, type Size } from '@/components/overlayLayout'
 import { computeOverlayPaint } from '@/components/overlayPaint'
 import type { TranslationOverlay, UploadedImage } from '@/components/types'
+import { DEFAULT_READER_PREFS, readerFontFamily, readerMaxWidth, type ReaderPrefs } from '@/lib/readerPrefs'
 
 export type StripPageStatus = 'translating' | 'done'
 
@@ -13,6 +14,8 @@ type StripPageProps = {
   overlays: TranslationOverlay[]
   status?: StripPageStatus
   eager: boolean
+  fontFamily: string
+  fontScale: number
   registerRef: (index: number, element: HTMLDivElement | null) => void
 }
 
@@ -27,7 +30,7 @@ const naturalSizeCache = new Map<string, Size>()
 // Ảnh khác nguồn không có header CORS nên không được đặt crossOrigin.
 const crossOriginFor = (url: string) => (url.startsWith('/') ? 'anonymous' : undefined)
 
-const StripPage = memo(function StripPage({ image, index, overlays, status, eager, registerRef }: StripPageProps) {
+const StripPage = memo(function StripPage({ image, index, overlays, status, eager, fontFamily, fontScale, registerRef }: StripPageProps) {
   const imageRef = useRef<HTMLImageElement | null>(null)
   const [naturalSize, setNaturalSize] = useState<Size>(() => naturalSizeCache.get(image.url) ?? EMPTY_SIZE)
   const [displaySize, setDisplaySize] = useState<Size>(EMPTY_SIZE)
@@ -60,10 +63,10 @@ const StripPage = memo(function StripPage({ image, index, overlays, status, eage
   const overlayStyles = useMemo(
     () => overlays.map((overlay) => ({
       overlay,
-      style: computeOverlayStyle(overlay, naturalSize, displaySize),
+      style: computeOverlayStyle(overlay, naturalSize, displaySize, { fontFamily, fontScale }),
       patchStyle: computePatchStyle(overlay, naturalSize, displaySize),
     })),
-    [overlays, naturalSize, displaySize],
+    [overlays, naturalSize, displaySize, fontFamily, fontScale],
   )
 
   return (
@@ -140,12 +143,13 @@ type Props = {
   onVisibleIndexChange: (index: number) => void
   scrollRequest: { index: number; nonce: number; behavior?: ScrollBehavior } | null
   footer?: ReactNode
+  prefs?: ReaderPrefs
 }
 
 // Chế độ đọc cuộn dọc: mọi trang nối liền nhau như web truyện thường thấy.
 // Mỗi trang tự tính vị trí chữ dịch theo kích thước của chính nó.
 export default function LongStripReader({
-  images, overlaysByImage, pageStatus, onVisibleIndexChange, scrollRequest, footer,
+  images, overlaysByImage, pageStatus, onVisibleIndexChange, scrollRequest, footer, prefs = DEFAULT_READER_PREFS,
 }: Props) {
   const pageRefs = useRef<Array<HTMLDivElement | null>>([])
   const lastVisibleRef = useRef(-1)
@@ -202,7 +206,7 @@ export default function LongStripReader({
   }
 
   return (
-    <div className="mx-auto w-full max-w-[800px] pb-28">
+    <div className="mx-auto flex w-full flex-col pb-28" style={{ maxWidth: readerMaxWidth(prefs), rowGap: prefs.gap }}>
       {images.map((image, index) => (
         <StripPage
           key={image.id}
@@ -211,6 +215,8 @@ export default function LongStripReader({
           overlays={overlaysByImage[image.id] ?? EMPTY_OVERLAYS}
           status={pageStatus[image.id]}
           eager={index < 2}
+          fontFamily={readerFontFamily(prefs)}
+          fontScale={prefs.fontScale}
           registerRef={registerRef}
         />
       ))}
