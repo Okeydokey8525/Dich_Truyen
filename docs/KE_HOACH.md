@@ -66,7 +66,13 @@ Kết quả: trang 3 bóng thoại 7,6–9,2 s → 0,9–1,4 s (câu mới), ~0,
 5. [x] Nút "Xem bản gốc / bản dịch". **(đã duyệt)** Nút ở đầu chương (cả hai chế độ) và trong ô nổi "x / y" (cuộn dọc); chỉ ẩn lớp chữ dịch + miếng vá, bản dịch vẫn giữ và vẫn dịch ngầm.
 
 ### Đợt 3 – Model riêng (song song, trong `readora-lab`)
-YOLO-seg 2 lớp `bubble`, `text_free`; huấn luyện Kaggle; xuất ONNX < 15 MB; so với comic-text-detector bằng số đo, thắng mới thay.
+Mục tiêu: biết **hình ô thoại** (`bubble`) và **chữ ngoài ô** (`text_free`) để đặt chữ dịch và xóa chữ gọn trong ô; bổ sung cho Google Lens (Lens vẫn đọc chữ). Chạy trên trình duyệt, < 15 MB.
+Đổi 06/12: **không dùng Ultralytics YOLO** (giấy phép AGPL-3.0 buộc công khai mã nguồn web). Lương duyệt lộ trình 07/12:
+- **M0** [x] Bộ đánh giá 63 trang (manga / manhwa / manhua), bản nháp Lens + detector cũ, trang gán nhãn, script đo (`readora-lab/datasets/eval-m0`, `readora-lab/scripts`). Còn: Lương gán nhãn → số đo nền.
+- **M1** Hướng A: xử lý ảnh, không model (tô loang từ khung chữ Lens ra viền ô) — hợp truyện trắng đen.
+- **M2** Hướng B + C: RF-DETR-Seg (Apache-2.0) huấn luyện trên Kaggle cho truyện màu, nén int8, chạy bằng transformers.js / onnxruntime-web có sẵn. Dữ liệu: Manga109-s (phải nộp đơn) + bộ ô thoại màu CC BY.
+- **M3** Nén model dịch trên trình duyệt (EnViT5, Hachimi đang fp32) xuống q8/q4, đo dung lượng + chất lượng.
+- Để sau: OCR riêng (manga-ocr, PP-OCRv5), xóa chữ bằng model (MI-GAN, LaMa).
 
 ### Đợt 4 – Cache bản dịch dùng chung
 Dịch một lần, người sau dùng lại; gửi cả trang một lần; sửa bộ nhớ dịch đang ghi file (Vercel không giữ file).

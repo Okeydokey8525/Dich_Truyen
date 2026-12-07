@@ -317,3 +317,23 @@ Kiểm tra (local, Puppeteer, 1366 px và 390 px): mặc định nền đen, r�
 - Sau: vẫn ưu tiên 3 trang quanh chỗ đang đọc; khi 3 trang đó xong thì tự dịch tiếp các trang sau (lần lượt từng trang) tới hết chương. Cuộn tới đâu thì ưu tiên lại 3 trang ở đó.
 - Đánh đổi: mở chương mà chỉ đọc vài trang vẫn tốn lượt Lens/Google cho cả chương; cache cả trang (đợt 4B) giúp người sau không tốn lại.
 - Kiểm tra (local, chương 46, 11 trang, không cuộn): cả 11 trang được xử lý trong ~38 s (11 lần hỏi cache trang, 11 lần dịch). `tsc` pass; lint ReaderPage không đổi.
+
+## 07/12/2026 – Đợt 3, mốc M0: bộ đánh giá
+
+Tất cả nằm ngoài repo, trong `C:\LeDucLuong\readora-lab\` (ảnh có bản quyền, chỉ đo nội bộ):
+- 63 trang từ MangaDex (bản dịch tiếng Anh): 21 manga Nhật (trắng đen), 21 manhwa Hàn (màu, ảnh dọc cao 2.100–10.000 px), 21 manhua Trung (màu). 56 MB. `scripts/m0-collect.mjs`.
+- Bản nháp tự động cho mỗi trang (`scripts/m0-drafts.mjs`): dòng chữ Google Lens (gửi nguyên trang như web) + khung `comic-text-detector` (chạy bằng onnxruntime-node, giống code web).
+- Trang gán nhãn `tools/label.html` (server `scripts/serve-label.mjs`, cổng 5178): vẽ ô thoại (đa giác), chữ ngoài ô (chữ nhật), hiện gợi ý Lens/detector, lưu từng trang.
+- Script đo `scripts/m0-eval.mjs`: tìm thấy / chính xác / IoU mặt nạ / ms mỗi trang, chia theo nhóm. Tự kiểm tra bằng nhãn giả: 100 % và IoU 1,000.
+
+Số đo bản nháp (chưa có nhãn thật):
+
+| Nhóm | Dòng Lens/trang | Trang Lens rỗng | Khung detector/trang | Dòng Lens nằm trong khung detector | Lens | Detector (CPU) |
+|---|---|---|---|---|---|---|
+| manga | 26,8 | 0 | 5,4 | 76,4 % | 1,06 s | 1,09 s |
+| manhwa | 17,7 | 2 | 4,8 | 91,1 % | 1,54 s | 1,09 s |
+| manhua | 11,5 | 6 | 3,4 | 92,5 % | 1,54 s | 1,12 s |
+
+- 8 trang Lens rỗng đều là trang không có chữ (detector cũng 0–1 khung); giữ lại để đo báo nhầm.
+- Manga: detector cũ bỏ sót ~24 % dòng chữ Lens thấy (một phần là tên truyện, chữ trang trí; nhãn thật sẽ tách rõ).
+- Việc tiếp: Lương gán nhãn 63 trang → chạy `m0-eval.mjs` lấy số đo nền cho detector cũ và Lens gom dòng.
