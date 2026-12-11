@@ -25,8 +25,12 @@ export type TranslationOverlay = {
   textBoxes?: SelectionRect[]
   // Đợt 5H: hình chữ nhật lớn nhất bên trong bong bóng thoại chứa chữ (tọa độ ảnh gốc), tính trên
   // trình duyệt; có thì chế độ cuộn dọc xếp chữ dịch vào đây. Không lưu vào cache dùng chung.
-  bubbleBox?: SelectionRect
+  bubbleBox?: SelectionRect & { shape?: BubbleShape }
 }
+
+// Đợt 5H-2: bề rộng thật của bong bóng ở từng hàng (tọa độ ảnh gốc), quanh cột tâm khung chữ:
+// hàng i nằm ở y = top + i × rowHeight, chạy từ left[i] tới right[i].
+export type BubbleShape = { top: number; rowHeight: number; left: number[]; right: number[] }
 
 export type SelectionRect = {
   x: number

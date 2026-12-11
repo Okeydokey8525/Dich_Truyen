@@ -1,4 +1,4 @@
-import type { SelectionRect } from '@/components/types'
+import type { BubbleShape, SelectionRect } from '@/components/types'
 
 // Đợt 5H: tìm vùng bên trong bong bóng thoại quanh một khung chữ OCR, để xếp chữ dịch
 // vào đúng bong bóng (to hơn, xuống hàng theo bề rộng bong bóng) thay vì khung chữ gốc hẹp.
@@ -21,7 +21,7 @@ export function findBubbleInterior(
   text = '',
   // Khung chữ của các ô khác trên cùng trang: không được lấn vào (chữ trên nền trơn nằm sát nhau).
   obstacles: SelectionRect[] = [],
-): SelectionRect | null {
+): (SelectionRect & { shape?: BubbleShape }) | null {
   // Bản chạy local ghi thời gian để đo (performance.getEntriesByName('readora-bubble')).
   if (process.env.NODE_ENV === 'production') return findBubbleInteriorCore(source, box, imageWidth, imageHeight, text, obstacles)
   const start = performance.now()
@@ -37,7 +37,7 @@ function findBubbleInteriorCore(
   imageHeight: number,
   text: string,
   obstacles: SelectionRect[],
-): SelectionRect | null {
+): (SelectionRect & { shape?: BubbleShape }) | null {
   if (!imageWidth || !imageHeight || box.width < 4 || box.height < 4) return null
   if (box.width * box.height > imageWidth * imageHeight * 0.2) return fail('bigbox')
 
@@ -164,7 +164,34 @@ function findBubbleInteriorCore(
     if (y < height - 1 && !mask[current + width] && !outside[current + width]) { outside[current + width] = 1; queue[tail++] = current + width }
   }
 
-  // 3) Hình chữ nhật lớn nhất nằm trong vùng (thuật toán cột cao + ngăn xếp, mỗi hàng một lượt).
+  // 3) Hình dạng (đợt 5H-2): từ hàng tâm khung chữ đi lên/xuống, mỗi hàng lấy đoạn liền chứa cột tâm.
+  const shapeColumn = Math.round((boxLeft + boxRight) / 2)
+  const shapeRow = Math.round((boxTop + boxBottom) / 2)
+  const spanAt = (y: number): [number, number] | null => {
+    if (outside[y * width + shapeColumn]) return null
+    let l = shapeColumn
+    let r = shapeColumn
+    while (l > 0 && !outside[y * width + l - 1]) l -= 1
+    while (r < width - 1 && !outside[y * width + r + 1]) r += 1
+    return [l, r]
+  }
+  let shapeTopRow = shapeRow
+  while (shapeTopRow > 0 && spanAt(shapeTopRow - 1)) shapeTopRow -= 1
+  let shapeBottomRow = shapeRow
+  while (shapeBottomRow < height - 1 && spanAt(shapeBottomRow + 1)) shapeBottomRow += 1
+  const shapeLeft: number[] = []
+  const shapeRight: number[] = []
+  // Bỏ 1 hàng mỗi đầu và 1 điểm mỗi bên (mép khử răng cưa của viền).
+  for (let y = shapeTopRow + 1; y <= shapeBottomRow - 1; y += 1) {
+    const span = spanAt(y) as [number, number]
+    shapeLeft.push(Math.round((left + (span[0] + 1) / scale) * 10) / 10)
+    shapeRight.push(Math.round((left + span[1] / scale) * 10) / 10)
+  }
+  const shape: BubbleShape | undefined = shapeLeft.length >= 3
+    ? { top: Math.round((top + (shapeTopRow + 1) / scale) * 10) / 10, rowHeight: Math.round((1 / scale) * 1000) / 1000, left: shapeLeft, right: shapeRight }
+    : undefined
+
+  // 4) Hình chữ nhật lớn nhất nằm trong vùng (thuật toán cột cao + ngăn xếp, mỗi hàng một lượt).
   const heights = new Int32Array(width)
   const stack = new Int32Array(width + 1)
   // Chỉ nhận hình chứa tâm khung chữ (bong bóng hở / nền trơn vẫn dùng được, vì toàn vùng cùng màu nền).
@@ -225,6 +252,7 @@ function findBubbleInteriorCore(
   if (result.width * result.height < box.width * box.height * 0.8) return fail('small')
   lastReason = 'ok'
   return {
+    ...(shape ? { shape } : {}),
     x: Math.round(result.x),
     y: Math.round(result.y),
     width: Math.round(result.width),

@@ -3623,7 +3623,7 @@ export default function useMangaTranslator() {
   };
 
   const getOverlayStyle = (overlay: TranslationOverlay) =>
-    computeOverlayStyle(overlay, imageSize, displaySize);
+    computeOverlayStyle(overlay, imageSize, displaySize, { fitBubble: true });
   const getPatchStyle = (overlay: TranslationOverlay) =>
     computePatchStyle(overlay, imageSize, displaySize);
 

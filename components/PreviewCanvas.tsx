@@ -4,6 +4,7 @@ import type {
 } from '@/components/types'
 import { useEffect } from 'react'
 import { computeOverlayPaint } from '@/components/overlayPaint'
+import { overlayLines } from '@/components/overlayLayout'
 
 type ResizeHandle =
   | 'n'
@@ -342,7 +343,7 @@ export default function PreviewCanvas({
                     wordBreak: 'break-word',
                   }}
                 >
-                  {overlay.translatedText}
+                  {overlayLines.get(style) ?? overlay.translatedText}
                 </div>
               </div>
             )

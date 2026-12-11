@@ -1,7 +1,7 @@
 'use client'
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { computeOverlayStyle, computePatchStyle, type Size } from '@/components/overlayLayout'
+import { computeOverlayStyle, computePatchStyle, overlayLines, type Size } from '@/components/overlayLayout'
 import { computeOverlayPaint } from '@/components/overlayPaint'
 import type { TranslationOverlay, UploadedImage } from '@/components/types'
 import { DEFAULT_READER_PREFS, readerFontFamily, readerFontWeight, readerMaxWidth, type ReaderPrefs } from '@/lib/readerPrefs'
@@ -155,7 +155,7 @@ const StripPage = memo(function StripPage({ image, index, overlays, status, eage
               }`}
               style={{ overflowWrap: 'anywhere', wordBreak: 'break-word' }}
             >
-              {overlay.translatedText}
+              {overlayLines.get(style) ?? overlay.translatedText}
             </div>
           </div>
         )
