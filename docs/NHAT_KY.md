@@ -425,3 +425,27 @@ Số đo (local, cùng cách đo 5H-1; trung vị · ô 8–10 px · ô cắt ch
 - Chế độ từng trang (máy tính, trang 2): 5/5 ô xếp theo hình, cỡ 17,6–22 px, không lỗi trên trang.
 - Ô không xếp theo hình được (13/36 trên điện thoại) là bong bóng quá nhỏ hoặc có từ dài hơn bề rộng dòng; các ô này giữ cách 5H-1.
 - Trên Vercel cá nhân (bản 588b6a2): giống hệt local (điện thoại 36 ô, trung vị 10 px, 23 ô xếp theo hình, 0 ô cắt chữ; máy tính trung vị 16,6 px, 11/12 ô xếp theo hình).
+
+## 11/12/2026 – Đợt 5I-1: chỉ dịch lời thoại
+
+Lương yêu cầu: không dịch chữ hiệu ứng ("đùng đùng"…) và những chữ không liên quan, chỉ dịch câu thoại.
+
+Cách làm (`components/sfxFilter.ts`, chạy trên máy người đọc trước khi gửi đi dịch, và chạy lại trên bản lấy từ cache trang):
+1. Quảng cáo / credit: tên web (".com", "discord.gg"…), trang credit (dòng chỉ có TRANSLATOR, RAWS, Staff…), "Art by / Story by / Adapted by", tiêu đề chương ("CHAPTER 255", "EPISODE 42."), watermark nền tảng (有妖气原创漫画, 네이버 웹툰…).
+2. Chữ khác hệ chữ của trang: chữ Nhật/Hàn/Trung trong chương tiếng Anh/Việt, chữ Nhật/Trung trong chương tiếng Hàn, chữ Hàn trong chương tiếng Trung/Nhật → chữ vẽ còn sót.
+3. Từ tượng thanh: từ điển Nhật/Hàn/Trung/Anh (ドン, 쾅, 轰, BOOM, CRACKLE…) và mẫu lặp (ドキドキ, 두근두근); chỉ bỏ khi chữ không nằm trên nền phẳng (đo độ đồng màu dải viền quanh chữ < 85 %) hoặc chữ to hơn hẳn chữ thoại trên trang.
+4. Chữ ngắn (1 từ Latin ≤ 8 chữ cái, ≤ 4 chữ Nhật/Hàn/Trung), rất to, nằm trên hình.
+- An toàn: chữ trên nền phẳng với cỡ bình thường (bong bóng, ô lời dẫn) không bị bỏ, trừ quảng cáo. Thử 31 từ tượng thanh mẫu + 20 câu phân loại (gồm câu thoại dễ nhầm: "I'm cleaning the room", "The staff here are nice", "That was part of the plan"): đúng hết.
+
+Đo trên local (đếm các vùng bị bỏ, đọc lại từng vùng):
+
+| Chương | Trang | Vùng bị bỏ | Đúng là không phải thoại | Câu thoại bị bỏ nhầm |
+|---|---|---|---|---|
+| Manga trắng đen (EN) | 6 | 5: SLIDE, CRACKLE ×2, STUNNED, giá tiền vẽ | 5 | 0 |
+| Manhwa màu (EN, Flame) | 3 | 22: quảng cáo, Discord, trang credit, tiêu đề, "NEV" chữ bìa | 22 | 0 |
+| Manhua màu (EN) | 4 | 2: Whoosh ×2 | 2 | 0 |
+| Manhua raw tiếng Trung | 6 | 7: watermark 有妖气原创漫画, link weibo | 7 | 0 |
+| Manga tiếng Hàn (dịch từ Nhật) | 6 | 0 | – | 0 |
+
+Còn sót: chữ bìa trên nền trắng (lưới chữ "OMNISCIENT READER" → 1 ô "CÁI ĐÓ"), bìa chương tiếng Hàn toàn chữ Nhật (cả trang là chữ Nhật nên không biết là chữ lạ); "呼呼一", "哒哒哒" trên nền phẳng được giữ theo nguyên tắc an toàn.
+- Trên Vercel cá nhân (bản 01ba381), manhwa 3 trang đầu lấy từ cache trang cũ: vẫn bỏ đủ quảng cáo, trang credit, tiêu đề (cache cũ được lọc lại trên máy).
