@@ -3,6 +3,7 @@
 // Tùy chọn đọc (đợt 5D): bề rộng trang, khoảng cách giữa các trang, màu nền, cỡ chữ và kiểu chữ bản dịch.
 // Lưu trong localStorage của máy người đọc; chỉ áp dụng cho chế độ cuộn dọc.
 import { useSyncExternalStore } from 'react'
+import { COMIC_FONT_FAMILY, COMIC_FONT_WEIGHT } from '@/lib/readerFonts'
 
 export type ReaderWidth = 'narrow' | 'normal' | 'wide' | 'full'
 export type ReaderGap = 0 | 8 | 24
@@ -40,16 +41,17 @@ export const FONT_SCALE_OPTIONS: { value: number; label: string }[] = [
   { value: 1.15, label: 'Lớn' },
   { value: 1.3, label: 'Rất lớn' },
 ]
-// Chỉ dùng phông có sẵn trên máy, không tải thêm phông web.
-export const FONT_OPTIONS: { value: ReaderFont; label: string; family: string }[] = [
-  { value: 'comic', label: 'Truyện tranh', family: '"Comic Sans MS", "Comic Neue", "Arial Rounded MT Bold", "Trebuchet MS", Arial, sans-serif' },
-  { value: 'sans', label: 'Không chân', family: '"Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif' },
-  { value: 'serif', label: 'Có chân', family: '"Times New Roman", Georgia, "Noto Serif", serif' },
+// "Truyện tranh" = Patrick Hand nhúng vào web (đợt 5G); hai lựa chọn còn lại dùng phông có sẵn trên máy.
+export const FONT_OPTIONS: { value: ReaderFont; label: string; family: string; weight: number }[] = [
+  { value: 'comic', label: 'Truyện tranh', family: COMIC_FONT_FAMILY, weight: COMIC_FONT_WEIGHT },
+  { value: 'sans', label: 'Không chân', family: '"Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif', weight: 600 },
+  { value: 'serif', label: 'Có chân', family: '"Times New Roman", Georgia, "Noto Serif", serif', weight: 600 },
 ]
 
 export const readerMaxWidth = (prefs: ReaderPrefs) => WIDTH_OPTIONS.find((o) => o.value === prefs.width)?.maxWidth ?? '800px'
 export const readerBackgroundColor = (prefs: ReaderPrefs) => BACKGROUND_OPTIONS.find((o) => o.value === prefs.background)?.color ?? '#000000'
 export const readerFontFamily = (prefs: ReaderPrefs) => FONT_OPTIONS.find((o) => o.value === prefs.font)?.family ?? FONT_OPTIONS[0].family
+export const readerFontWeight = (prefs: ReaderPrefs) => FONT_OPTIONS.find((o) => o.value === prefs.font)?.weight ?? FONT_OPTIONS[0].weight
 
 const KEY = 'readora-reader-prefs-v1'
 const CHANGE_EVENT = 'readora-reader-prefs-change'

@@ -4,7 +4,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode
 import { computeOverlayStyle, computePatchStyle, type Size } from '@/components/overlayLayout'
 import { computeOverlayPaint } from '@/components/overlayPaint'
 import type { TranslationOverlay, UploadedImage } from '@/components/types'
-import { DEFAULT_READER_PREFS, readerFontFamily, readerMaxWidth, type ReaderPrefs } from '@/lib/readerPrefs'
+import { DEFAULT_READER_PREFS, readerFontFamily, readerFontWeight, readerMaxWidth, type ReaderPrefs } from '@/lib/readerPrefs'
 
 export type StripPageStatus = 'translating' | 'done'
 
@@ -15,7 +15,10 @@ type StripPageProps = {
   status?: StripPageStatus
   eager: boolean
   fontFamily: string
+  fontWeight: number
   fontScale: number
+  // Tăng khi phông web tải xong: đo lại chữ bằng đúng phông (trước đó canvas đo bằng phông dự phòng).
+  fontEpoch: number
   registerRef: (index: number, element: HTMLDivElement | null) => void
   onImageError?: (index: number, manual: boolean) => void
 }
@@ -31,7 +34,7 @@ const naturalSizeCache = new Map<string, Size>()
 // Ảnh khác nguồn không có header CORS nên không được đặt crossOrigin.
 const crossOriginFor = (url: string) => (url.startsWith('/') ? 'anonymous' : undefined)
 
-const StripPage = memo(function StripPage({ image, index, overlays, status, eager, fontFamily, fontScale, registerRef, onImageError }: StripPageProps) {
+const StripPage = memo(function StripPage({ image, index, overlays, status, eager, fontFamily, fontWeight, fontScale, fontEpoch, registerRef, onImageError }: StripPageProps) {
   const imageRef = useRef<HTMLImageElement | null>(null)
   // Ảnh lỗi (link máy chủ ảnh hết hạn / máy chủ hỏng): nhớ link đã lỗi; link mới về thì tự hết lỗi.
   const [failedUrl, setFailedUrl] = useState<string | null>(null)
@@ -69,10 +72,11 @@ const StripPage = memo(function StripPage({ image, index, overlays, status, eage
   const overlayStyles = useMemo(
     () => overlays.map((overlay) => ({
       overlay,
-      style: computeOverlayStyle(overlay, naturalSize, displaySize, { fontFamily, fontScale }),
+      style: computeOverlayStyle(overlay, naturalSize, displaySize, { fontFamily, fontScale, fontWeight }),
       patchStyle: computePatchStyle(overlay, naturalSize, displaySize),
     })),
-    [overlays, naturalSize, displaySize, fontFamily, fontScale],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- fontEpoch chỉ để tính lại khi phông tải xong
+    [overlays, naturalSize, displaySize, fontFamily, fontScale, fontWeight, fontEpoch],
   )
 
   return (
@@ -146,7 +150,7 @@ const StripPage = memo(function StripPage({ image, index, overlays, status, eage
             style={{ ...computeOverlayPaint(overlay), ...style }}
           >
             <div
-              className={`flex items-center justify-center text-center font-semibold leading-[1.15] ${
+              className={`flex items-center justify-center text-center leading-[1.15] ${
                 overlay.textBox ? 'h-fit w-fit max-w-full p-0' : 'h-full w-full px-4 py-2'
               }`}
               style={{ overflowWrap: 'anywhere', wordBreak: 'break-word' }}
@@ -184,6 +188,17 @@ export default function LongStripReader({
 }: Props) {
   const pageRefs = useRef<Array<HTMLDivElement | null>>([])
   const lastVisibleRef = useRef(-1)
+  const fontFamily = readerFontFamily(prefs)
+  const fontWeight = readerFontWeight(prefs)
+  const [fontEpoch, setFontEpoch] = useState(0)
+  useEffect(() => {
+    if (typeof document === 'undefined' || !document.fonts) return
+    let cancelled = false
+    document.fonts.load(`${fontWeight} 16px ${fontFamily}`, 'Tiếng Việt').then(() => {
+      if (!cancelled) setFontEpoch((value) => value + 1)
+    }).catch(() => {})
+    return () => { cancelled = true }
+  }, [fontFamily, fontWeight])
 
   const registerRef = useCallback((index: number, element: HTMLDivElement | null) => {
     pageRefs.current[index] = element
@@ -246,8 +261,10 @@ export default function LongStripReader({
           overlays={overlaysByImage[image.id] ?? EMPTY_OVERLAYS}
           status={pageStatus[image.id]}
           eager={index < 2}
-          fontFamily={readerFontFamily(prefs)}
+          fontFamily={fontFamily}
+          fontWeight={fontWeight}
           fontScale={prefs.fontScale}
+          fontEpoch={fontEpoch}
           registerRef={registerRef}
           onImageError={onImageError}
         />

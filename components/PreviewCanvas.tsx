@@ -334,7 +334,7 @@ export default function PreviewCanvas({
                 title={overlay.sentenceText}
               >
                 <div
-                  className={`flex items-center justify-center text-center font-semibold leading-[1.15] ${
+                  className={`flex items-center justify-center text-center leading-[1.15] ${
                     overlay.textBox ? 'h-fit w-fit max-w-full p-0' : 'h-full w-full px-4 py-2'
                   }`}
                   style={{
