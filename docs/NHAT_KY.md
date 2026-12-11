@@ -375,3 +375,34 @@ Lương chọn (11/12): phông Patrick Hand; cỡ chữ tối thiểu theo bề 
 - Đánh đổi: trên điện thoại một số ô nới ra lấn mép bóng thoại (thấy trong ảnh `5g-sau-dt-trang2.jpg`), đổi lại đọc được và không mất chữ.
 - `tsc` pass; lint không thêm lỗi (overlayLayout, readerPrefs, readerFonts, LongStripReader 0; PreviewCanvas 0E/3W như trước).
 - Trên Vercel cá nhân: số đo giống hệt local (điện thoại 36 ô đều 10 px, 0 ô cắt chữ; máy tính 12–13,1 px), phông là Patrick Hand. Phông tải ở trang đọc: 3 file woff2, tổng 30 KB; trang chủ: 0 file phông.
+
+## 11/12/2026 – Đợt 5H-1: chữ dịch nằm trong bong bóng thoại
+
+Lương góp ý (11/12): chữ dịch vẫn lấn ra ngoài bong bóng; nên xuống hàng theo bong bóng thay vì để chữ nhỏ.
+Nguyên nhân: ô dịch chỉ bám theo khung chữ OCR (hẹp hơn bong bóng); web không biết viền bong bóng nên 5G phải nới khung kiểu mò.
+
+Cách làm (`components/bubbleFit.ts`, chạy trên trình duyệt):
+- Cắt ảnh quanh khung chữ (nới 0,7 lần chiều ngang, 1,2 lần chiều cao), lấy màu nền là trung vị dải ngay ngoài khung chữ.
+- Tô loang từ khung chữ ra các điểm cùng màu nền; dừng ở viền bong bóng, mép vùng cắt và khung chữ của ô khác trên trang; lấp lỗ do nét chữ sót.
+- Trong các hình chữ nhật nằm trong vùng và chứa tâm khung chữ, chọn hình cho cỡ chữ ước tính lớn nhất với chính câu dịch (giới hạn theo diện tích, từ dài nhất, chiều cao dòng); bằng điểm thì chọn hình rộng hơn.
+- `overlayLayout` (chỉ chế độ cuộn dọc): cỡ chữ từ 1,3 lần sàn (≤ 22 px) giảm dần tới 9 px trên điện thoại (0,9 lần sàn), vẫn không vừa thì cao thêm thay vì cắt chữ. Sửa luôn lệch khoảng cách dòng (đo 1,12, hiển thị 1,15) và trừ hao 4 % cho giãn chữ.
+
+Các lần thử (ghi lại vì có ích cho M1):
+1. Đòi bong bóng khép kín: chỉ 15/64 ô tìm được (49 ô "rò": bong bóng cao hơn vùng cắt, bong bóng hở nối khe khung tranh, chữ trên nền trắng).
+2. Bỏ điều kiện khép kín, lấy hình diện tích lớn nhất chứa tâm: 100 % tìm được nhưng ra dải cao-hẹp, chữ nhỏ hơn.
+3. Chấm điểm theo cỡ chữ ước tính có trần = cỡ dòng chữ gốc: trên điện thoại trần (~8 px) thấp hơn sàn nên chọn hình quá thấp. Bỏ trần, bằng điểm chọn hình rộng.
+4. Hai đoạn chữ trên nền trắng nằm sát nhau bị đè: chặn vùng của ô này lấn vào khung chữ ô khác.
+
+Số đo (local, Puppeteer; cỡ chữ của các ô trên các trang đầu):
+
+| Chương | Màn hình | 5G: trung vị · ô bị cắt | 5H-1: trung vị · ô bị cắt · ô xếp trong vùng tìm được |
+|---|---|---|---|
+| Manga trắng đen (Yoimiya Nagi ch.10, 6 trang) | Điện thoại 358 px | 10 px · 0 (nhưng nhiều ô lấn ra ngoài bong bóng) | 9 px · 0 · 36/36 |
+| như trên | Máy tính 800 px | 13,1 px · 0 | 16,6 px · 0 · 12/12 |
+| Manhwa màu (Omniscient Reader ch.255, 4 trang) | Điện thoại / máy tính | chưa đo | 13 px / 16,6 px · 0 · 24/25 và 13/14 |
+| Manhua màu (Nán Hào Shàng Fēng ch.1, 4 trang) | Điện thoại / máy tính | chưa đo | 13 px / 22 px · 0 · 12/12 và 8/8 |
+
+- Tỉ lệ tìm được vùng trên cả chương trắng đen: 128/129 ô. Thời gian: trung bình ~4 ms/ô, lâu nhất ~20 ms (máy Ryzen 7 250, chưa giả lập điện thoại chậm).
+- Hạn chế còn lại: trên điện thoại, bong bóng của manga trắng đen chỉ rộng 40–70 px nên câu tiếng Việt dài vẫn xuống 9–9,5 px; hình chữ nhật bên trong bong bóng bầu dục bỏ phí khoảng 1/3 diện tích. Hướng 5H-2: xếp từng dòng theo bề rộng thật của bong bóng ở dòng đó.
+- Chưa kiểm: bong bóng nền tối chữ trắng, truyện có nền tranh rối sát chữ.
+- Trên Vercel cá nhân (bản ed0ffb6, chương trắng đen): điện thoại 49/49 ô xếp trong vùng tìm được, trung vị 9 px, 0 ô cắt chữ; máy tính 19/19 ô, trung vị 16,6 px, 0 ô cắt chữ (số ô nhiều hơn local vì trang lấy từ cache dịch sẵn).
