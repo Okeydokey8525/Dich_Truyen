@@ -4,6 +4,11 @@ import { launchBrowser } from "@/lib/launchBrowser";
 
 export const maxDuration = 300;
 
+// MangaDex trả trang HTML thay vì JSON khi đang bảo trì hoặc chặn máy chủ gọi tới.
+const MANGADEX_NOT_JSON = "MangaDex đang lỗi hoặc tạm chặn máy chủ của web, vui lòng thử lại sau ít phút.";
+const MANGADEX_NO_PAGES = "Chương này không có ảnh trên MangaDex (chương chỉ đọc ở web khác). Hãy chọn chương khác.";
+const FRIENDLY_ERRORS: Record<string, number> = { [MANGADEX_NOT_JSON]: 503, [MANGADEX_NO_PAGES]: 404 };
+
 const toImageProxyUrl = (imageUrl: string) =>
   `/api/image-proxy?url=${encodeURIComponent(imageUrl)}`;
 
@@ -40,6 +45,7 @@ const fetchMangaDexChapterImages = async (chapterUrl: string) => {
     }
     if (!apiResponse) throw lastError instanceof Error ? lastError : new Error("MangaDex API unavailable");
     if (!apiResponse.ok) throw new Error(`MangaDex API lỗi (${apiResponse.status})`);
+    if (!(apiResponse.headers.get("content-type") || "").includes("json")) throw new Error(MANGADEX_NOT_JSON);
     const data = await apiResponse.json() as {
       baseUrl?: string;
       chapter?: { hash?: string; data?: string[] };
@@ -47,6 +53,8 @@ const fetchMangaDexChapterImages = async (chapterUrl: string) => {
     const baseUrl = data.baseUrl;
     const hash = data.chapter?.hash;
     const pages = data.chapter?.data;
+    // API trả "ok" nhưng không có trang: chương link ngoài (đọc ở web khác), Chrome ẩn cũng không lấy được.
+    if (baseUrl && !hash && !pages?.length) throw new Error(MANGADEX_NO_PAGES);
     if (!baseUrl || !hash || !pages?.length) throw new Error("MangaDex không trả về danh sách trang");
 
     // Trả về link ảnh (qua /api/image-proxy, cùng origin nên canvas/OCR đọc được)
@@ -56,6 +64,7 @@ const fetchMangaDexChapterImages = async (chapterUrl: string) => {
       (pageName) => toImageProxyUrl(`${baseUrl}/data/${hash}/${encodeURIComponent(pageName)}`),
     );
   } catch (error) {
+    if (error instanceof Error && error.message === MANGADEX_NO_PAGES) throw error;
     console.warn("MangaDex HTTP fetch failed; dùng Puppeteer fallback:", error);
   }
 
@@ -84,6 +93,7 @@ const fetchMangaDexChapterImages = async (chapterUrl: string) => {
     if (!apiResponse || !apiResponse.ok()) {
       throw new Error(`MangaDex API lỗi (${apiResponse?.status() ?? "không phản hồi"})`);
     }
+    if (!(apiResponse.headers()["content-type"] || "").includes("json")) throw new Error(MANGADEX_NOT_JSON);
 
     const apiData = await apiResponse.json() as {
       baseUrl?: string;
@@ -884,10 +894,11 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       {
         error:
-          "Không thể lấy ảnh: " +
-          (error instanceof Error ? error.message : "Lỗi không xác định"),
+          error instanceof Error && FRIENDLY_ERRORS[error.message]
+            ? error.message
+            : "Không thể lấy ảnh: " + (error instanceof Error ? error.message : "Lỗi không xác định"),
       },
-      { status: 500 },
+      { status: (error instanceof Error && FRIENDLY_ERRORS[error.message]) || 500 },
     );
   }
 }

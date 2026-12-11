@@ -17,6 +17,7 @@ type StripPageProps = {
   fontFamily: string
   fontScale: number
   registerRef: (index: number, element: HTMLDivElement | null) => void
+  onImageError?: (index: number, manual: boolean) => void
 }
 
 const EMPTY_OVERLAYS: TranslationOverlay[] = []
@@ -30,8 +31,13 @@ const naturalSizeCache = new Map<string, Size>()
 // Ảnh khác nguồn không có header CORS nên không được đặt crossOrigin.
 const crossOriginFor = (url: string) => (url.startsWith('/') ? 'anonymous' : undefined)
 
-const StripPage = memo(function StripPage({ image, index, overlays, status, eager, fontFamily, fontScale, registerRef }: StripPageProps) {
+const StripPage = memo(function StripPage({ image, index, overlays, status, eager, fontFamily, fontScale, registerRef, onImageError }: StripPageProps) {
   const imageRef = useRef<HTMLImageElement | null>(null)
+  // Ảnh lỗi (link máy chủ ảnh hết hạn / máy chủ hỏng): nhớ link đã lỗi; link mới về thì tự hết lỗi.
+  const [failedUrl, setFailedUrl] = useState<string | null>(null)
+  const [retryNonce, setRetryNonce] = useState(0)
+  const failed = failedUrl === image.url
+  const src = retryNonce ? `${image.url}${image.url.includes('?') ? '&' : '?'}retry=${retryNonce}` : image.url
   const [naturalSize, setNaturalSize] = useState<Size>(() => naturalSizeCache.get(image.url) ?? EMPTY_SIZE)
   const [displaySize, setDisplaySize] = useState<Size>(EMPTY_SIZE)
 
@@ -80,16 +86,40 @@ const StripPage = memo(function StripPage({ image, index, overlays, status, eage
       {/* eslint-disable-next-line @next/next/no-img-element -- ảnh truyện qua proxy, không qua next/image để tránh tốn quota tối ưu ảnh */}
       <img
         ref={imageRef}
-        src={image.url}
+        src={src}
         alt={`Trang ${index + 1}`}
         loading={eager ? 'eager' : 'lazy'}
         fetchPriority={index === 0 ? 'high' : 'auto'}
         decoding="async"
         crossOrigin={crossOriginFor(image.url)}
         draggable={false}
-        onLoad={(event) => rememberNaturalSize(event.currentTarget)}
-        className="block h-auto w-full select-none"
+        onLoad={(event) => {
+          setFailedUrl(null)
+          rememberNaturalSize(event.currentTarget)
+        }}
+        onError={() => {
+          setFailedUrl(image.url)
+          onImageError?.(index, false)
+        }}
+        className={`block h-auto w-full select-none ${failed ? 'invisible' : ''}`}
       />
+
+      {failed && (
+        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-zinc-900 px-4 text-center text-sm text-zinc-300">
+          <span>Không tải được trang {index + 1}.</span>
+          <button
+            type="button"
+            onClick={() => {
+              setFailedUrl(null)
+              setRetryNonce((value) => value + 1)
+              onImageError?.(index, true)
+            }}
+            className="rounded-full bg-white px-4 py-1.5 font-semibold text-black hover:bg-zinc-200"
+          >
+            Thử lại
+          </button>
+        </div>
+      )}
 
       {/* Miếng vá xóa chữ gốc nằm dưới ô dịch. */}
       {overlayStyles.map(({ overlay, patchStyle }) =>
@@ -144,12 +174,13 @@ type Props = {
   scrollRequest: { index: number; nonce: number; behavior?: ScrollBehavior } | null
   footer?: ReactNode
   prefs?: ReaderPrefs
+  onImageError?: (index: number, manual: boolean) => void
 }
 
 // Chế độ đọc cuộn dọc: mọi trang nối liền nhau như web truyện thường thấy.
 // Mỗi trang tự tính vị trí chữ dịch theo kích thước của chính nó.
 export default function LongStripReader({
-  images, overlaysByImage, pageStatus, onVisibleIndexChange, scrollRequest, footer, prefs = DEFAULT_READER_PREFS,
+  images, overlaysByImage, pageStatus, onVisibleIndexChange, scrollRequest, footer, prefs = DEFAULT_READER_PREFS, onImageError,
 }: Props) {
   const pageRefs = useRef<Array<HTMLDivElement | null>>([])
   const lastVisibleRef = useRef(-1)
@@ -218,6 +249,7 @@ export default function LongStripReader({
           fontFamily={readerFontFamily(prefs)}
           fontScale={prefs.fontScale}
           registerRef={registerRef}
+          onImageError={onImageError}
         />
       ))}
       {footer}

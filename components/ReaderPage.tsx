@@ -1,6 +1,6 @@
 'use client'
 
-import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import Image from 'next/image'
@@ -38,6 +38,24 @@ import { trackEvent } from '@/lib/analytics'
 import { recordReading } from '@/lib/library'
 import { readerBackgroundColor, useReaderPrefs } from '@/lib/readerPrefs'
 import ReaderSettingsPanel from '@/components/ReaderSettingsPanel'
+
+type ReaderLayout = 'strip' | 'page'
+const READER_LAYOUT_KEY = 'readora-reader-layout'
+const readerLayoutListeners = new Set<() => void>()
+const subscribeReaderLayout = (listener: () => void) => {
+  readerLayoutListeners.add(listener)
+  window.addEventListener('storage', listener)
+  return () => {
+    readerLayoutListeners.delete(listener)
+    window.removeEventListener('storage', listener)
+  }
+}
+const readReaderLayout = (): ReaderLayout => (window.localStorage.getItem(READER_LAYOUT_KEY) === 'page' ? 'page' : 'strip')
+const serverReaderLayout = (): ReaderLayout => 'strip'
+const saveReaderLayout = (layout: ReaderLayout) => {
+  window.localStorage.setItem(READER_LAYOUT_KEY, layout)
+  readerLayoutListeners.forEach((listener) => listener())
+}
 
 function ReaderPageContent() {
   const searchParams = useSearchParams()
@@ -149,9 +167,8 @@ function ReaderPageContent() {
   const pageActiveRef = useRef(false)
   // Cách hiển thị chương: 'strip' = cuộn dọc mọi trang (mặc định, như web truyện thường thấy);
   // 'page' = từng trang trên canvas, dùng khi cần quét vùng hoặc sửa bản dịch bằng tay.
-  // Trang đọc chỉ render ở client (useSearchParams trong Suspense) nên đọc localStorage ở đây an toàn.
-  const [readerLayout, setReaderLayout] = useState<'strip' | 'page'>(() =>
-    typeof window !== 'undefined' && window.localStorage.getItem('readora-reader-layout') === 'page' ? 'page' : 'strip')
+  // Lưu trong localStorage; lúc máy chủ vẽ và lúc hydrate luôn là 'strip', sau đó mới đổi theo lựa chọn đã lưu.
+  const readerLayout = useSyncExternalStore(subscribeReaderLayout, readReaderLayout, serverReaderLayout)
   const [canLoadMoreImages, setCanLoadMoreImages] = useState(false)
   // true = xem ảnh gốc (ẩn lớp dịch); việc dịch vẫn chạy ngầm để bật lại là có ngay.
   const [showOriginal, setShowOriginal] = useState(false)
@@ -501,8 +518,7 @@ function ReaderPageContent() {
 
   const switchReaderLayout = (layout: 'strip' | 'page') => {
     if (layout === readerLayout) return
-    window.localStorage.setItem('readora-reader-layout', layout)
-    setReaderLayout(layout)
+    saveReaderLayout(layout)
     if (layout === 'page') {
       const index = Math.min(stripIndex, Math.max(0, images.length - 1))
       setCurrentIndex(index)
@@ -1030,16 +1046,58 @@ function ReaderPageContent() {
     return () => window.clearTimeout(timer)
   }, [readerMode, readerMangaId, readerMangaTitle, readerMangaCover, mangaUrl, currentChapterId, currentChapterNumber, currentChapterTitle, currentPageNumber, images.length])
 
-  // Mở từ "Đọc tiếp": cuộn tới trang đã đọc dở một lần; lặp lại sau 1,2 s vì ảnh phía trên tải xong làm lệch vị trí.
+  // Mở từ "Đọc tiếp": tới trang đã đọc dở một lần. Từng trang: chọn thẳng trang đó.
+  // Cuộn dọc: cuộn tới trang, lặp lại sau 1,2 s vì ảnh phía trên tải xong làm lệch vị trí.
   const resumeAppliedRef = useRef(false)
   useEffect(() => {
-    if (resumeAppliedRef.current || resumePage < 2 || images.length === 0 || readerLayout !== 'strip') return
+    if (resumeAppliedRef.current || resumePage < 2 || images.length === 0) return
     resumeAppliedRef.current = true
     const index = Math.min(resumePage, images.length) - 1
+    if (readerLayout === 'page') {
+      setCurrentIndex(index)
+      return
+    }
     const scrollToResume = () => setStripScrollRequest((previous) => ({ index, nonce: (previous?.nonce ?? 0) + 1, behavior: 'auto' }))
     scrollToResume()
     window.setTimeout(scrollToResume, 1200)
-  }, [resumePage, images.length, readerLayout])
+  }, [resumePage, images.length, readerLayout, setCurrentIndex])
+
+  // Link ảnh MangaDex@Home có thể hết hạn hoặc máy chủ ảnh hỏng giữa chừng: khi một trang lỗi,
+  // xin lại danh sách trang của chương (MangaDex có thể trả máy chủ khác) và thay link, giữ nguyên id
+  // nên bản dịch đã có vẫn còn. Tự động tối đa 3 lần mỗi chương, cách nhau ≥ 20 s; bấm "Thử lại" thì luôn xin.
+  const imageRefreshRef = useRef<{ chapterUrl: string; count: number; at: number; running: boolean }>({ chapterUrl: '', count: 0, at: 0, running: false })
+  const handleStripImageError = useCallback((_index: number, manual: boolean) => {
+    const chapterUrl = mangaUrl
+    if (!/mangadex\.org\/chapter\//i.test(chapterUrl)) return
+    const state = imageRefreshRef.current
+    if (state.chapterUrl !== chapterUrl) Object.assign(state, { chapterUrl, count: 0, at: 0, running: false })
+    if (state.running) return
+    if (!manual && (state.count >= 3 || Date.now() - state.at < 20_000)) return
+    Object.assign(state, { running: true, count: state.count + 1, at: Date.now() })
+    void (async () => {
+      try {
+        const response = await fetch('/api/fetch-manga', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url: chapterUrl, start: 0, limit: 50 }),
+        })
+        const data = await response.json() as { success?: boolean; images?: string[]; error?: string }
+        if (!data.success || !Array.isArray(data.images)) {
+          if (manual) showToast(data.error || 'Chưa lấy lại được ảnh, thử lại sau.', 'error')
+          return
+        }
+        const fresh = data.images
+        if (imageRefreshRef.current.chapterUrl !== chapterUrl) return
+        setImages((previous: UploadedImage[]) => previous.length !== fresh.length || previous.every((item, index) => item.url === fresh[index])
+          ? previous
+          : previous.map((item, index) => (item.url === fresh[index] ? item : { ...item, url: fresh[index] })))
+      } catch {
+        if (manual) showToast('Lỗi kết nối, thử lại sau.', 'error')
+      } finally {
+        imageRefreshRef.current.running = false
+      }
+    })()
+  }, [mangaUrl, setImages])
 
   const stripReading = translatorMode === 'image' && readerLayout === 'strip'
   const lightReaderBackground = stripReading && readerPrefs.background === 'white'
@@ -1395,6 +1453,7 @@ function ReaderPageContent() {
                     onVisibleIndexChange={handleStripVisibleIndex}
                     scrollRequest={stripScrollRequest}
                     prefs={readerPrefs}
+                    onImageError={handleStripImageError}
                     footer={images.length > 0 && !isFetchingUrl ? (
                       <div className="mt-6 rounded-2xl bg-[#242424] px-4 py-6 text-center">
                         {canLoadMoreImages ? (
