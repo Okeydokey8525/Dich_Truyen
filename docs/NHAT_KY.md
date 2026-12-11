@@ -337,3 +337,25 @@ Số đo bản nháp (chưa có nhãn thật):
 - 8 trang Lens rỗng đều là trang không có chữ (detector cũng 0–1 khung); giữ lại để đo báo nhầm.
 - Manga: detector cũ bỏ sót ~24 % dòng chữ Lens thấy (một phần là tên truyện, chữ trang trí; nhãn thật sẽ tách rõ).
 - Việc tiếp: Lương gán nhãn 63 trang → chạy `m0-eval.mjs` lấy số đo nền cho detector cũ và Lens gom dòng.
+
+## 11/12/2026 – Đợt 5F: ảnh lỗi, mở lại đúng trang, đo hiệu năng
+
+- Ảnh trang lỗi (cuộn dọc): trình đọc xin lại danh sách trang của chương và thay link, giữ id nên bản dịch còn nguyên; tự động tối đa 3 lần mỗi chương, cách nhau ≥ 20 s. Trang lỗi hiện ô "Không tải được trang N / Thử lại" (bấm là xin lại + tải lại ảnh).
+- Ghi chú: hiện `/at-home/server` trả `baseUrl` không kèm token (máy chủ `*.mangadex.network`), nên "link hết hạn sau 15 phút" có thể không còn xảy ra; phần này chủ yếu đỡ khi máy chủ ảnh hỏng giữa chừng. Chưa tái hiện được lỗi thật, đã thử bằng cách làm hỏng link ảnh trang 2: trang gọi lại `/api/fetch-manga` 1 lần, hiện ô lỗi, bấm "Thử lại" thì ảnh tải lại được.
+- Chế độ từng trang: `&page=N` mở thẳng trang N (so ảnh thu nhỏ: canvas giống trang 5 nhất, lệch 39 so với ≥ 65 của trang khác). Sửa luôn lỗi cũ: chọn "Từng trang" rồi tải lại thì React báo lệch hydration (máy chủ vẽ cuộn dọc) → đọc chế độ qua `useSyncExternalStore`.
+- `/api/fetch-manga`: chương MangaDex link ngoài (API trả `hash` rỗng) trả 404 "Chương này không có ảnh trên MangaDex…" trong 0,4 s; trước đó chạy Chrome ẩn ~2,5 s rồi báo "Unexpected token '<'". MangaDex trả HTML thì báo 503 dễ hiểu.
+- `tsc` pass; lint không thêm lỗi (ReaderPage 13E/9W, route 0E/3W, LongStripReader 0).
+- Kiểm tra trên Vercel cá nhân (Puppeteer): từng trang + `&page=5` mở trang 5 (lệch 2, trang khác 57–83), không lỗi hydration; ảnh trang 2 hỏng → 1 lần gọi lại `/api/fetch-manga` + ô "Thử lại", bấm thì ảnh tải lại được; chương link ngoài trả 404 kèm lời báo.
+
+Đo hiệu năng (11/12): API PageSpeed miễn phí không khóa báo hết lượt trong ngày, nên đo bằng Chrome trên máy + Puppeteer, giả lập điện thoại như PageSpeed (Slow 4G: RTT 150 ms, 1,6 Mbps; CPU chậm 4 lần; 412×823). Đây **không phải điểm PageSpeed**, chỉ là các chỉ số cùng loại; trung vị 3 lần. Ngưỡng "tốt" của Google: LCP ≤ 2,5 s, TBT ≤ 200 ms.
+
+| Trang | Bản mới: LCP · TBT · tải | Web gốc: LCP · TBT · tải |
+|---|---|---|
+| Trang chủ, điện thoại | 4,0 s · 1194 ms · 497 KB | 8,8 s · 2001 ms · 987 KB |
+| Trang truyện, điện thoại | 3,7 s · 985 ms · 578 KB | 3,5 s · 854 ms · 933 KB |
+| Trang chủ, máy tính | 2,1 s · 20 ms · 3151 KB | 2,8 s · 178 ms · 5060 KB |
+| Trang truyện, máy tính | 1,1 s · 15 ms · 603 KB | 1,3 s · 163 ms · 933 KB |
+
+- CLS = 0 ở mọi lần đo; FCP ~1,0–1,2 s ở cả hai bản.
+- Trang truyện trên điện thoại: bản mới tải ít hơn (578 so với 933 KB) nhưng chưa nhanh hơn: LCP chồng nhau (3 lần: 3,5–4,1 s so với 3,4–3,6 s), TBT bản mới cao hơn ở cả 3 lần (914–1173 ms so với 784–872 ms), có thể do JavaScript thêm ở đợt 5B/5C (tủ truyện, danh sách chương); chưa xác minh nguyên nhân.
+- Trang chủ bản mới: LCP giảm khoảng một nửa và tải ít hơn khoảng một nửa so với web gốc. Còn xa mục tiêu "PageSpeed ≥ 85": TBT (JavaScript chạy chặn) vẫn ~1 s trên điện thoại, LCP ~3,7–4 s. Muốn đo điểm thật cần khóa API PageSpeed (miễn phí, cần tài khoản Google) hoặc chạy Lighthouse.
