@@ -5,6 +5,7 @@ import { sampleOverlayColors } from "@/components/overlayPaint";
 import { eraseTextPatch } from "@/components/textEraser";
 import { findBubbleInterior } from "@/components/bubbleFit";
 import { isLatinTextInNonLatinChapter, isUntranslated } from "@/components/translationFilters";
+import { buildNonDialogueContext, classifyNonDialogue, type NonDialogueExplain } from "@/components/sfxFilter";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Tesseract from "tesseract.js";
 import {
@@ -2201,7 +2202,17 @@ export default function useMangaTranslator() {
           // Ảnh khác kích thước (nguồn đổi ảnh) thì coi như chưa có cache, quét lại bình thường.
           if (width === cached.width && height === cached.height) {
             if (!targetImage || targetImage.id === currentImage?.id) imageRef.current = cachedImage;
-            const cachedOverlays: TranslationOverlay[] = cached.overlays.map((item) => {
+            // Đợt 5I-1: bản cũ trong cache có thể còn chữ hiệu ứng/quảng cáo → lọc lại trên máy.
+            const dialogueContext = buildNonDialogueContext(
+              cached.overlays.map((item) => ({ text: item.ocrText, box: item.textBox ?? item, textBoxes: item.textBoxes })),
+              cachedImage, width, height,
+            );
+            const cachedSkipped: Array<{ text: string; reason: string }> = [];
+            const cachedOverlays: TranslationOverlay[] = cached.overlays.filter((item) => {
+              const reason = classifyNonDialogue({ text: item.ocrText, box: item.textBox ?? item, textBoxes: item.textBoxes }, dialogueContext);
+              if (reason) cachedSkipped.push({ text: item.ocrText, reason });
+              return !reason;
+            }).map((item) => {
               const box = { x: item.x, y: item.y, width: item.width, height: item.height };
               const colors = sampleOverlayColors(cachedImage, box, width, height) ?? {};
               const patch = eraseTextPatch(cachedImage, box, width, height);
@@ -2218,6 +2229,7 @@ export default function useMangaTranslator() {
                 ...(bubbleBox ? { bubbleBox } : {}),
               };
             });
+            if (cachedSkipped.length) console.info('[Readora lọc thoại] bỏ qua:', JSON.stringify(cachedSkipped));
             setOverlaysByImage((previous) => ({ ...previous, [scanImage.id]: cachedOverlays }));
             setOcrText(`Dùng bản dịch có sẵn: ${cachedOverlays.length} vùng, không cần quét lại.`);
             return [];
@@ -2985,13 +2997,34 @@ export default function useMangaTranslator() {
     );
     // Chữ Latin trong chương tiếng Nhật/Hàn/Georgia... thường là logo, credit, tên web
     // hoặc OCR đọc nhầm hình vẽ: không gửi đi dịch, không phủ ô che mất hình.
-    const segments = allSegments.filter(
+    const latinFiltered = allSegments.filter(
       (segment) => !isLatinTextInNonLatinChapter(segment.text, segment.sourceLanguage || sourceLanguage),
     );
-    if (allSegments.length > segments.length) {
+    if (allSegments.length > latinFiltered.length) {
       console.info('[GG Lens translation] bỏ qua vùng chữ Latin (logo/credit):',
-        allSegments.filter((segment) => !segments.includes(segment)).map((segment) => segment.text));
+        allSegments.filter((segment) => !latinFiltered.includes(segment)).map((segment) => segment.text));
     }
+    // Đợt 5I-1: chỉ dịch lời thoại — bỏ chữ hiệu ứng, chữ vẽ còn sót, quảng cáo/credit.
+    const segments = (() => {
+      const sourceImage = targetElement ?? imageRef.current;
+      const width = targetElement?.naturalWidth || imageRef.current?.naturalWidth || imageSize.width;
+      const height = targetElement?.naturalHeight || imageRef.current?.naturalHeight || imageSize.height;
+      const context = buildNonDialogueContext(latinFiltered, sourceImage ?? null, width, height);
+      const skipped: Array<{ text: string; reason: string }> = [];
+      const suspects: Array<Record<string, unknown>> = [];
+      const kept = latinFiltered.filter((segment) => {
+        const explain: NonDialogueExplain = {};
+        const reason = classifyNonDialogue(segment, context, explain);
+        if (reason) skipped.push({ text: segment.text, reason });
+        else if (explain.strength || explain.big) suspects.push({ text: segment.text, ...explain });
+        return !reason;
+      });
+      if (skipped.length) console.info('[Readora lọc thoại] bỏ qua:', JSON.stringify(skipped));
+      if (suspects.length && process.env.NODE_ENV !== 'production') {
+        console.info('[Readora lọc thoại] giữ lại (nghi):', JSON.stringify(suspects), 'thường:', Math.round(context.typicalThickness), 'rộng:', width);
+      }
+      return kept;
+    })();
     if (allSegments.length > 0 && segments.length === 0) {
       setOcrText('Trang này chỉ có logo/credit, không cần dịch.');
       return { overlays: [] as TranslationOverlay[], failed: 0 };

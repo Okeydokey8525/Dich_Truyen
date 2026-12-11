@@ -1,0 +1,260 @@
+import type { SelectionRect } from '@/components/types'
+
+// Đợt 5I-1: chỉ dịch lời thoại. Nhận ra vùng chữ không phải thoại để không dịch, không phủ ô:
+// - quảng cáo / credit: tên web, "read on …", tên nhóm dịch;
+// - chữ vẽ (hiệu ứng) bằng chữ Nhật/Hàn/Trung còn sót trong chương tiếng Anh/Việt;
+// - từ tượng thanh (ドン, 쾅, 轰, BOOM…) khi không nằm trên nền phẳng như trong bong bóng
+//   hoặc khi chữ to hơn hẳn chữ thoại;
+// - chữ ngắn, rất to, nằm trên hình vẽ.
+// Nguyên tắc an toàn: chữ nằm trên nền phẳng với cỡ chữ bình thường (trong bong bóng, ô lời
+// dẫn) thì không bỏ, trừ quảng cáo.
+
+export type NonDialogueReason = 'quang-cao' | 'chu-ve-khac-ngon-ngu' | 'tuong-thanh' | 'chu-to-tren-hinh'
+
+export type SegmentLike = {
+  text: string
+  box: SelectionRect
+  textBoxes?: SelectionRect[]
+  bubbleDetected?: boolean
+}
+
+const AD_PATTERN = new RegExp([
+  // "FLAMECOMICS.COM", "FLAME COMICS .COM"; đuôi ngắn phải dính liền để không bắt nhầm ". To the…"
+  String.raw`\.\s*(?:com|net|org)\b`,
+  String.raw`[\p{L}\p{N}]\.(?:io|to|gg|me|co|cc|xyz|site|online|club|info|vn|top)\b`,
+  String.raw`\b(?:https?|www)\b`,
+  String.raw`\b(?:discord|patreon|ko-?fi|paypal)\b`,
+  String.raw`\b(?:scanlations?|translated\s+by)\b`,
+  String.raw`\b(?:translator|typesetter|proofreader|cleaner|redrawer|editor|raw\s+provider|quality\s+checker)s?\s*[:：]`,
+  String.raw`^\s*(?:TL|TS|PR|QC|CL|RD|ED|RAW)\s*[:：]`,
+  // Trang credit: dòng chỉ có tên vai trò ("TRANSLATOR", "CLEANER/REDRAWER", "RAWS", "Staff").
+  String.raw`^\s*(?:(?:proofreaders?|translators?|cleaners?|redrawers?|typesetters?|editors?|quality\s+checkers?|raws?|staff|scanlation\s+staff)\s*[\/&,|]?\s*)+$`,
+  String.raw`\b(?:art|story|adapted|illustrated)\s+by\b`,
+  // Tiêu đề chương: "CHAPTER 255", "EPISODE 42.", "PART-3".
+  String.raw`^\s*(?:chapter|episode|ep\.?|part|vol\.?|volume|season)\s*[-:.]?\s*\d+`,
+].join('|'), 'iu')
+
+const JA_SFX = [
+  'ドン', 'ドド', 'ゴゴ', 'ゴゴゴ', 'ゴォ', 'ゴッ', 'ガッ', 'ガン', 'ガタ', 'ガシャ', 'ガチャ', 'ガラ', 'バン', 'バキ', 'バシ', 'バタ', 'バサ',
+  'ドキ', 'ドクン', 'ドサ', 'ドカ', 'ドガ', 'ズン', 'ズド', 'ズズ', 'ザッ', 'ザワ', 'ザァ', 'シーン', 'シュ', 'スッ', 'スタ', 'ススッ',
+  'ピタ', 'ピク', 'ビク', 'ビシ', 'ピッ', 'ピピ', 'ブン', 'ブル', 'フワ', 'ヒュ', 'パン', 'パチ', 'パシ', 'パタ', 'ポン', 'ポロ', 'ペコ',
+  'カッ', 'カチ', 'カラ', 'キィ', 'キン', 'ギュ', 'ギリ', 'グッ', 'グイ', 'グシャ', 'ゴク', 'コツ', 'コト', 'ゾク', 'ゾワ', 'ダッ', 'ダダ',
+  'チラ', 'ツン', 'トン', 'ドタ', 'ニコ', 'ニヤ', 'ハッ', 'ビュ', 'ボン', 'ボッ', 'ムカ', 'メキ', 'モグ', 'ワア', 'ワイワイ', 'ジー', 'ジロ',
+  'どきどき', 'ぎゅ', 'ぱち', 'ふわ', 'ぞく', 'ずき', 'じー', 'ばっ', 'ぴく', 'びく', 'ころ', 'すっ',
+]
+const KO_SFX = [
+  '쾅', '쿵', '퍽', '탁', '툭', '팍', '펑', '휙', '휘익', '슥', '스윽', '쓱', '척', '착', '딱', '똑', '뚝', '텅', '쨍', '쨍그랑', '와장창',
+  '콰앙', '콰광', '쿠궁', '쿠웅', '쾅쾅', '두근', '덜컥', '철컥', '찰칵', '딸깍', '부스럭', '바스락', '꿀꺽', '움찔', '흠칫', '번쩍', '반짝',
+  '드르륵', '털썩', '끄덕', '스르륵', '사락', '슈욱', '슉', '휭', '파앗', '파박', '우르르', '쏴아', '주르륵', '덥석', '벌떡', '꽉', '움켜',
+  '띵', '띠링', '삐빅', '부웅', '쿨럭', '콜록', '쪽', '쭉', '휴우',
+]
+const ZH_SFX = [
+  '轰', '轟', '砰', '嘭', '咚', '啪', '唰', '嗖', '哗', '嘩', '噗', '咔', '嗡', '叮', '咻', '呼', '嘶', '咕', '噔', '嗒', '咣', '哐', '铛',
+  '轰隆', '咕噜', '扑通', '哐当', '滴答', '咔嚓', '噼啪', '哗啦', '嘀嗒', '沙沙', '呼呼', '咚咚', '砰砰', '嘎吱', '吱呀', '扑哧', '噌',
+]
+const EN_SFX = [
+  'boom', 'bang', 'crash', 'thud', 'thump', 'whoosh', 'swish', 'swoosh', 'click', 'clack', 'clang', 'clank', 'krak', 'bam', 'pow', 'wham',
+  'slam', 'rumble', 'doki', 'badump', 'badum', 'gulp', 'fwoosh', 'shing', 'zoom', 'snap', 'crack', 'creak', 'splash', 'ding', 'dong', 'beep',
+  'knock', 'tap', 'shuffle', 'rustle', 'grip', 'grab', 'squeeze', 'stomp', 'step', 'flinch', 'twitch', 'glare', 'stare', 'gasp', 'pant',
+  'huff', 'sniff', 'sob', 'shudder', 'tremble', 'flash', 'flicker', 'sparkle', 'shine', 'glow', 'whirr', 'vroom', 'buzz', 'hiss', 'pop',
+  'slide', 'crackle', 'rattle', 'clatter', 'thud', 'whump', 'fwip', 'shff', 'tmp', 'tap', 'shake', 'wobble', 'blush', 'nod', 'turn', 'rush', 'dash', 'jolt', 'sway', 'thwack', 'smack', 'slap', 'punch', 'kick', 'zap', 'crunch', 'munch', 'chomp', 'slurp', 'drip', 'plop', 'thunk', 'clink', 'jingle',
+]
+
+const kanaOnly = (text: string) => /^[\p{Script=Katakana}\p{Script=Hiragana}ー〜]+$/u.test(text)
+const hangulOnly = (text: string) => /^\p{Script=Hangul}+$/u.test(text)
+const hanOnly = (text: string) => /^\p{Script=Han}+$/u.test(text)
+const cjkOnly = (text: string) => /^[\p{Script=Katakana}\p{Script=Hiragana}\p{Script=Hangul}\p{Script=Han}ー〜]+$/u.test(text)
+
+// Bỏ dấu câu, khoảng trắng, chữ nhỏ っッァィゥェォ và dấu kéo dài: "ドンッ！！" → "ドン".
+const compact = (text: string) =>
+  text.normalize('NFKC').replace(/[^\p{L}\p{N}]/gu, '').replace(/[っッァィゥェォャュョぁぃぅぇぉゃゅょー〜]/gu, '')
+
+/** Chuỗi là một đơn vị lặp lại ≥ 2 lần: "ドキドキ", "두근두근", "哈哈哈", "HAHAHA". */
+const isRepetition = (text: string) => /^(.{1,3})\1+$/u.test(text)
+
+const startsWithAny = (text: string, words: string[]) => words.some((word) => text.startsWith(compact(word)))
+
+/** Từ tượng thanh theo từ điển hoặc mẫu lặp; trả về độ mạnh 0 (không) / 1 (yếu) / 2 (chắc). */
+export function onomatopoeiaStrength(rawText: string): 0 | 1 | 2 {
+  const text = compact(rawText)
+  if (!text) return 0
+  if (kanaOnly(text) && text.length <= 8) {
+    if (startsWithAny(text, JA_SFX) || isRepetition(text)) return 2
+    // Katakana ngắn có っ/ッ hoặc ー ở cuối ("バァン", "ガッ") hay gặp ở hiệu ứng, nhưng tên riêng cũng vậy.
+    return /[ッっー]$/u.test(rawText.trim().replace(/[!?！？…。、.]+$/u, '')) && text.length <= 4 ? 1 : 0
+  }
+  if (hangulOnly(text) && text.length <= 6) {
+    if (startsWithAny(text, KO_SFX) || isRepetition(text)) return 2
+    return 0
+  }
+  if (hanOnly(text) && text.length <= 4) {
+    if (startsWithAny(text, ZH_SFX) || isRepetition(text)) return 2
+    return 0
+  }
+  const latin = text.toLowerCase()
+  if (/^\p{Script=Latin}+$/u.test(latin) && latin.length <= 14 && !/\s\S+\s/u.test(rawText.trim())) {
+    // Bỏ chữ kéo dài: "WHOOOSH" → "whosh" để tra từ điển; "FWOOOSH", "VRRRR" là dấu hiệu chắc.
+    const squeezed = latin.replace(/(.)\1{2,}/gu, '$1$1')
+    if (EN_SFX.some((word) => squeezed === word || squeezed.replace(/(.)\1/gu, '$1') === word)) return 2
+    if (/(.)\1{2,}/u.test(latin) && !/[aeiou]{3,}h?$/u.test(latin.replace(/(.)\1+/gu, '$1'))) return 1
+    if (isRepetition(latin) && latin.length >= 4) return 1
+  }
+  return 0
+}
+
+export type PageScript = 'latin' | 'hangul' | 'han' | 'japanese' | null
+
+/** Hệ chữ chiếm ≥ 70 % chữ cái trên trang (tiếng Anh/Việt, Hàn, Trung, Nhật); không rõ thì null. */
+export function dominantScript(texts: string[]): PageScript {
+  let latin = 0
+  let hangul = 0
+  let han = 0
+  let kana = 0
+  let total = 0
+  for (const text of texts) {
+    for (const char of text) {
+      if (!/\p{L}/u.test(char)) continue
+      total += 1
+      if (/\p{Script=Latin}/u.test(char)) latin += 1
+      else if (/\p{Script=Hangul}/u.test(char)) hangul += 1
+      else if (/\p{Script=Han}/u.test(char)) han += 1
+      else if (/[\p{Script=Katakana}\p{Script=Hiragana}]/u.test(char)) kana += 1
+    }
+  }
+  if (total < 20) return null
+  if (latin >= total * 0.7) return 'latin'
+  if (hangul >= total * 0.7) return 'hangul'
+  if (kana + han >= total * 0.7 && kana >= total * 0.15) return 'japanese'
+  if (han >= total * 0.7) return 'han'
+  return null
+}
+
+// Chữ in sẵn của nền tảng đăng truyện (watermark), không phải lời thoại.
+const WATERMARK_PATTERN = /(?:原创漫画|有妖气|腾讯动漫|快看漫画|哔哩哔哩漫画|bilibili|네이버\s*웹툰|카카오\s*페이지|레진코믹스)/iu
+
+/**
+ * Vùng chữ khác hệ chữ của trang: chữ Nhật/Hàn/Trung trong chương tiếng Anh/Việt, chữ Nhật/Trung
+ * trong chương tiếng Hàn, chữ Hàn trong chương tiếng Trung/Nhật → chữ vẽ (hiệu ứng, bìa) còn sót.
+ */
+const isForeignArtText = (compacted: string, page: PageScript) => {
+  const letters = compacted.replace(/\p{N}/gu, '')
+  if (!letters || !cjkOnly(letters)) return false
+  const hasHangul = /\p{Script=Hangul}/u.test(letters)
+  if (page === 'latin') return true
+  if (page === 'hangul') return !hasHangul
+  if (page === 'han' || page === 'japanese') return hasHangul && hangulOnly(letters)
+  return false
+}
+
+const median = (values: number[]) => {
+  if (values.length === 0) return 0
+  const sorted = [...values].sort((a, b) => a - b)
+  return sorted[Math.floor(sorted.length / 2)]
+}
+
+/** Độ dày một dòng chữ (cạnh ngắn của khung từng dòng), dùng để biết chữ to bất thường. */
+const lineThickness = (segment: SegmentLike) =>
+  median((segment.textBoxes?.length ? segment.textBoxes : [segment.box]).map((box) => Math.min(box.width, box.height)))
+
+/**
+ * Tỉ lệ điểm ảnh trên dải viền ngay quanh khung chữ có màu gần với màu trung vị: gần 1 là nền
+ * phẳng (trong bong bóng, ô lời dẫn, khoảng trắng), thấp là chữ vẽ đè lên hình.
+ */
+export function ringUniformity(source: CanvasImageSource, box: SelectionRect, imageWidth: number, imageHeight: number): number | null {
+  const pad = Math.max(4, Math.round(Math.min(box.width, box.height) * 0.12))
+  const left = Math.max(0, Math.floor(box.x - pad))
+  const top = Math.max(0, Math.floor(box.y - pad))
+  const right = Math.min(imageWidth, Math.ceil(box.x + box.width + pad))
+  const bottom = Math.min(imageHeight, Math.ceil(box.y + box.height + pad))
+  const regionWidth = right - left
+  const regionHeight = bottom - top
+  if (regionWidth < 4 || regionHeight < 4) return null
+  const scale = Math.min(1, 64 / Math.max(regionWidth, regionHeight))
+  const width = Math.max(4, Math.round(regionWidth * scale))
+  const height = Math.max(4, Math.round(regionHeight * scale))
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  const context = canvas.getContext('2d', { willReadFrequently: true })
+  if (!context) return null
+  let pixels: Uint8ClampedArray
+  try {
+    context.drawImage(source, left, top, regionWidth, regionHeight, 0, 0, width, height)
+    pixels = context.getImageData(0, 0, width, height).data
+  } catch {
+    return null
+  }
+  const innerLeft = (box.x - left) * scale
+  const innerTop = (box.y - top) * scale
+  const innerRight = (box.x + box.width - left) * scale
+  const innerBottom = (box.y + box.height - top) * scale
+  const ring: number[] = []
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      if (x >= innerLeft && x < innerRight && y >= innerTop && y < innerBottom) continue
+      ring.push((y * width + x) * 4)
+    }
+  }
+  if (ring.length < 16) return null
+  const channelMedian = (channel: number) => median(ring.map((offset) => pixels[offset + channel]))
+  const red = channelMedian(0)
+  const green = channelMedian(1)
+  const blue = channelMedian(2)
+  const close = ring.filter((offset) =>
+    Math.abs(pixels[offset] - red) + Math.abs(pixels[offset + 1] - green) + Math.abs(pixels[offset + 2] - blue) < 60).length
+  return close / ring.length
+}
+
+export type NonDialogueContext = {
+  source: CanvasImageSource | null
+  imageWidth: number
+  imageHeight: number
+  pageScript: PageScript
+  /** Độ dày dòng trung vị của các vùng chữ trên trang (chữ thoại thường). */
+  typicalThickness: number
+}
+
+/** Bối cảnh chung cho cả trang: trang chữ Latin hay không, cỡ chữ thoại thường. */
+export function buildNonDialogueContext(segments: SegmentLike[], source: CanvasImageSource | null, imageWidth: number, imageHeight: number): NonDialogueContext {
+  return {
+    source,
+    imageWidth,
+    imageHeight,
+    pageScript: dominantScript(segments.map((segment) => segment.text)),
+    typicalThickness: median(segments.map(lineThickness)),
+  }
+}
+
+export type NonDialogueExplain = { strength?: number; big?: boolean; thickness?: number; uniformity?: number | null }
+
+/** Vùng chữ không phải lời thoại → lý do; lời thoại → null. `explain` (tùy chọn) nhận số đo để gỡ lỗi. */
+export function classifyNonDialogue(segment: SegmentLike, context: NonDialogueContext, explain?: NonDialogueExplain): NonDialogueReason | null {
+  const text = segment.text.trim()
+  if (text.length <= 160 && AD_PATTERN.test(text)) return 'quang-cao'
+
+  const letters = compact(text)
+  if (WATERMARK_PATTERN.test(text)) return 'quang-cao'
+  if (isForeignArtText(letters, context.pageScript)) return 'chu-ve-khac-ngon-ngu'
+  if (segment.bubbleDetected) return null
+
+  const strength = onomatopoeiaStrength(text)
+  const thickness = lineThickness(segment)
+  const big = context.imageWidth > 0 && (
+    thickness > context.imageWidth * 0.06 ||
+    (context.typicalThickness > 0 && thickness > context.typicalThickness * 1.8 && thickness > context.imageWidth * 0.035)
+  )
+  // Chữ to nhưng ngắn: một từ Latin ≤ 8 chữ cái ("SLIDE", "CREAK") hoặc ≤ 4 chữ Nhật/Hàn/Trung.
+  const shortWord = cjkOnly(letters) ? letters.length <= 4 : !/\s/u.test(text.replace(/[^\p{L}\s]/gu, '').trim()) && letters.length <= 8
+  if (explain) Object.assign(explain, { strength, big, thickness })
+  if (strength === 0 && !(big && shortWord)) return null
+
+  const uniformity = context.source
+    ? ringUniformity(context.source, segment.box, context.imageWidth, context.imageHeight)
+    : null
+  if (explain) explain.uniformity = uniformity
+  const plainBackground = uniformity !== null && uniformity >= 0.85
+  if (strength === 2 && (!plainBackground || big)) return 'tuong-thanh'
+  if (strength === 1 && !plainBackground) return 'tuong-thanh'
+  if (strength === 0 && big && shortWord && !plainBackground) return 'chu-to-tren-hinh'
+  return null
+}
