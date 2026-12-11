@@ -44,7 +44,8 @@ export const computeOverlayStyle = (
   imageSize: Size,
   displaySize: Size,
   // Tùy chọn đọc (đợt 5D): phông và hệ số cỡ chữ. Bỏ trống = như cũ (chế độ từng trang dùng mặc định).
-  options?: { fontFamily?: string; fontScale?: number; fontWeight?: number },
+  // fitBubble (đợt 5H, chế độ cuộn dọc): có bubbleBox thì xếp chữ trong bong bóng.
+  options?: { fontFamily?: string; fontScale?: number; fontWeight?: number; fitBubble?: boolean },
 ) => {
   if (!imageSize.width || !imageSize.height || !displaySize.width || !displaySize.height) {
     return null
@@ -73,7 +74,7 @@ export const computeOverlayStyle = (
   const measureText = (fontSize: number) => {
     const context = getMeasuringContext()
     if (!context) {
-      return { lineCount: 1, height: fontSize * 1.12 }
+      return { lineCount: 1, height: fontSize * 1.15 }
     }
     context.font = `${fontWeight} ${fontSize}px ${fontFamily}`
     const lines: string[] = []
@@ -114,7 +115,7 @@ export const computeOverlayStyle = (
       if (line) lines.push(line)
     }
     const lineCount = Math.max(1, lines.length)
-    return { lineCount, height: lineCount * fontSize * 1.12 }
+    return { lineCount, height: lineCount * fontSize * 1.15 }
   }
 
   const sourceLineCount = Math.max(1, overlay.textBoxes?.length ?? 1)
@@ -126,6 +127,48 @@ export const computeOverlayStyle = (
   // Đợt 5G: cỡ chữ tối thiểu theo bề rộng trang đang hiển thị (~1,6 %, trong khoảng 10–13 px,
   // nhân hệ số cỡ chữ người đọc chọn); trước đây có thể thu tới 4 px trên điện thoại.
   const minimumFontSize = Math.min(preferredFontSize, Math.min(13, Math.max(10, displaySize.width * 0.016)) * fontScale)
+
+  // Đợt 5H: biết vùng trong bong bóng thì xếp chữ ở đó: chọn cỡ lớn nhất vừa khi xuống hàng theo
+  // bề rộng bong bóng; sàn thấp hơn một chút (9 px trên điện thoại) để ít phải tràn ra ngoài.
+  if (options?.fitBubble && overlay.bubbleBox) {
+    const bubble = overlay.bubbleBox
+    const bubbleLeft = bubble.x * scaleX
+    const bubbleTop = bubble.y * scaleY
+    const bubbleWidth = bubble.width * scaleX
+    let bubbleHeight = bubble.height * scaleY
+    const inset = Math.max(2, Math.min(bubbleWidth, bubbleHeight) * 0.05)
+    // Trừ hao ~4 % vì trang hiển thị có giãn chữ 0,01em mà canvas đo không tính.
+    availableWidth = Math.max(4, (bubbleWidth - inset * 2) * 0.96)
+    availableHeight = Math.max(4, bubbleHeight - inset * 2)
+    const bubbleFloor = Math.min(preferredFontSize, Math.max(9 * fontScale, minimumFontSize * 0.9))
+    // Trong bong bóng còn chỗ thì cho chữ to hơn cỡ dòng chữ gốc, tới 1,3 lần cỡ sàn (≤ 22 px × hệ số).
+    const bubbleCap = Math.min(22 * fontScale, Math.max(preferredFontSize, minimumFontSize * 1.3))
+    let bubbleFont = bubbleCap
+    let bubbleMeasured = measureText(bubbleFont)
+    while (bubbleFont > bubbleFloor && bubbleMeasured.height > availableHeight) {
+      bubbleFont = Math.max(bubbleFloor, bubbleFont - 0.5)
+      bubbleMeasured = measureText(bubbleFont)
+    }
+    let bubbleY = bubbleTop
+    if (bubbleMeasured.height > availableHeight) {
+      // Bong bóng quá nhỏ: cao thêm quanh tâm đúng phần chữ cần, không cắt chữ.
+      const extra = bubbleMeasured.height - availableHeight
+      bubbleHeight += extra
+      bubbleY = Math.max(0, bubbleTop - extra / 2)
+    }
+    return {
+      left: bubbleLeft,
+      top: bubbleY,
+      width: bubbleWidth,
+      height: bubbleHeight,
+      padding: `${inset}px`,
+      fontSize: `${bubbleFont}px`,
+      fontFamily,
+      fontWeight,
+      lineHeight: 1.15,
+      letterSpacing: '0.01em',
+    }
+  }
   while (fontSize > minimumFontSize && measured.height > availableHeight) {
     fontSize = Math.max(minimumFontSize, fontSize - 1)
     measured = measureText(fontSize)
@@ -165,7 +208,7 @@ export const computeOverlayStyle = (
     fontSize: `${fontSize}px`,
     fontFamily,
     fontWeight,
-    lineHeight: 1.12,
+    lineHeight: 1.15,
     letterSpacing: '0.01em',
   }
 }

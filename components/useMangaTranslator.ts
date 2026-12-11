@@ -3,6 +3,7 @@
 import { computeOverlayStyle, computePatchStyle } from "@/components/overlayLayout";
 import { sampleOverlayColors } from "@/components/overlayPaint";
 import { eraseTextPatch } from "@/components/textEraser";
+import { findBubbleInterior } from "@/components/bubbleFit";
 import { isLatinTextInNonLatinChapter, isUntranslated } from "@/components/translationFilters";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Tesseract from "tesseract.js";
@@ -2204,12 +2205,17 @@ export default function useMangaTranslator() {
               const box = { x: item.x, y: item.y, width: item.width, height: item.height };
               const colors = sampleOverlayColors(cachedImage, box, width, height) ?? {};
               const patch = eraseTextPatch(cachedImage, box, width, height);
+              const bubbleBox = findBubbleInterior(
+                cachedImage, item.textBox ?? box, width, height, item.translatedText,
+                cached.overlays.filter((other) => other !== item).map((other) => other.textBox ?? other),
+              );
               return {
                 ...item,
                 id: createOverlayId(scanImage.id, box),
                 sentenceText: item.ocrText,
                 ...colors,
                 ...(patch ? { patch } : {}),
+                ...(bubbleBox ? { bubbleBox } : {}),
               };
             });
             setOverlaysByImage((previous) => ({ ...previous, [scanImage.id]: cachedOverlays }));
@@ -3155,7 +3161,12 @@ export default function useMangaTranslator() {
               const colors = sampleOverlayColors(sourceImage, expandedBox, sourceWidth, sourceHeight) ?? {};
               // Xóa nét chữ gốc theo loại nền; lỗi (ảnh khác nguồn...) thì giữ ô màu nền như cũ.
               const patch = eraseTextPatch(sourceImage, expandedBox, sourceWidth, sourceHeight);
-              return patch ? { ...colors, patch } : colors;
+              // Đợt 5H: vùng trong bong bóng để xếp chữ dịch (không tìm được thì xếp theo khung chữ như cũ).
+              const bubbleBox = findBubbleInterior(
+                sourceImage, segment.textBox ?? segment.box, sourceWidth, sourceHeight, translatedText,
+                segments.filter((other) => other !== segment).map((other) => other.textBox ?? other.box),
+              );
+              return { ...colors, ...(patch ? { patch } : {}), ...(bubbleBox ? { bubbleBox } : {}) };
             })(),
             textBox: segment.textBox ?? segment.box,
             textBoxes: segment.textBoxes ?? [segment.textBox ?? segment.box],

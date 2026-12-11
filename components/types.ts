@@ -23,6 +23,9 @@ export type TranslationOverlay = {
   patch?: { url: string; x: number; y: number; width: number; height: number; mode?: 'flat' | 'gradient' | 'complex' }
   textBox?: SelectionRect
   textBoxes?: SelectionRect[]
+  // Đợt 5H: hình chữ nhật lớn nhất bên trong bong bóng thoại chứa chữ (tọa độ ảnh gốc), tính trên
+  // trình duyệt; có thì chế độ cuộn dọc xếp chữ dịch vào đây. Không lưu vào cache dùng chung.
+  bubbleBox?: SelectionRect
 }
 
 export type SelectionRect = {

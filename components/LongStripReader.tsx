@@ -72,7 +72,7 @@ const StripPage = memo(function StripPage({ image, index, overlays, status, eage
   const overlayStyles = useMemo(
     () => overlays.map((overlay) => ({
       overlay,
-      style: computeOverlayStyle(overlay, naturalSize, displaySize, { fontFamily, fontScale, fontWeight }),
+      style: computeOverlayStyle(overlay, naturalSize, displaySize, { fontFamily, fontScale, fontWeight, fitBubble: true }),
       patchStyle: computePatchStyle(overlay, naturalSize, displaySize),
     })),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- fontEpoch chỉ để tính lại khi phông tải xong
