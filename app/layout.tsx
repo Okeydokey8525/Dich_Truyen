@@ -3,6 +3,7 @@ import './globals.css'
 import type { Metadata } from 'next'
 import { Suspense, type ReactNode } from 'react'
 import AnalyticsTracker from '@/components/AnalyticsTracker'
+import { THEME_INIT_SCRIPT } from '@/lib/themeScript'
 
 export const metadata: Metadata = {
   title: 'Readora | Translate Manga, Manhwa, and Manhua Images',
@@ -23,7 +24,11 @@ export default function RootLayout({
   children: ReactNode
 }) {
   return (
-    <html lang="vi">
+    <html lang="vi" data-theme="light" suppressHydrationWarning>
+      <head>
+        {/* Đợt 6A: đặt sáng/tối trước khi vẽ trang để không chớp màu (lib/themeScript.ts). */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
       <meta name="google-adsense-account" content="ca-pub-3558900564632115"></meta>
       <meta name="google-site-verification" content="3Rki2vSPK39LR6h_QEZh9t96z4Z4ZVV06PZiYW_6kiY" />
       <body>
@@ -58,12 +63,12 @@ export default function RootLayout({
         </div>
         {children}
 
-        <footer className="border-t border-[#dfe2ea] bg-white px-4 py-5 text-center text-sm text-[#5b6170]">
+        <footer className="border-t border-line bg-surface px-4 py-5 text-center text-sm text-muted">
           <span>Hỗ trợ • Liên hệ • Góp ý:</span>{' '}
           
           <a
             href="mailto:tranthanhnguyenviet@gmail.com"
-            className="underline underline-offset-4 hover:text-[#4b43c9]"
+            className="underline underline-offset-4 hover:text-accent-fg"
           >
             tranthanhnguyenviet@gmail.com
           </a>
@@ -72,7 +77,7 @@ export default function RootLayout({
 
           <a
             href="/privacy"
-            className="hover:text-[#4b43c9]"
+            className="hover:text-accent-fg"
           >
             Quyền riêng tư
           </a>

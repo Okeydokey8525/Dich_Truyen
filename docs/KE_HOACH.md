@@ -98,6 +98,17 @@ Chia 4 phần (Lương duyệt 05/12, làm 5A trước):
 - **5F** [x] Ảnh trang lỗi thì tự lấy lại link (nút "Thử lại"), chế độ từng trang mở lại đúng trang, báo rõ chương link ngoài; đo hiệu năng giả lập điện thoại (PageSpeed API hết lượt, xem `NHAT_KY.md` 11/12).
 - **5E** [x] Cuộn dọc tự dịch nối tiếp tới hết chương: ưu tiên trang đang đọc + 2 trang kế, xong thì dịch tiếp các trang sau mà không cần cuộn (Lương yêu cầu 06/12; đổi so với đợt 1b "không dịch dồn cả chương").
 
+### Giao diện kiểu web truyện Việt (6A–6E) và dịch theo ngữ cảnh (7A–7C) – kế hoạch 11/12/2026
+Số hiệu riêng, khác "Đợt 6 – Máy xử lý" bên dưới. Học từ TruyenQQ (truyenqqko.com) và NetTruyen (hinettruyen.com) mà Lương hay đọc; không học quảng cáo che màn hình và link cá cược.
+- **6A** [x] Sáng/tối: nút Sáng → Tối → Theo máy trên thanh đầu trang, lưu `localStorage` `readora-theme`, script trong `<head>` đặt `data-theme` trước khi vẽ (không chớp). Màu theo vai trò trong `app/globals.css` (bg-page, bg-surface, text-ink, text-muted, border-line, bg-accent…), đổi 286 chỗ màu cứng ở thanh đầu trang, trang chủ, danh mục, trang truyện, tìm kiếm, tủ truyện, nguồn, giới thiệu, ủng hộ, quyền riêng tư, chân trang.
+- **6B** [ ] Thanh đầu trang + trang chủ: menu Thể loại ▾ và Xếp hạng ▾, cột Top tuần/tháng (MangaDex `followedCount`), ô truyện hiện 3 chương mới.
+- **6C** [ ] Tìm nâng cao (thể loại, tình trạng, sắp xếp, phân trang); trang truyện thêm thẻ thể loại bấm được, số người theo dõi.
+- **6D** [ ] Trang đọc: phím ← → chuyển chương, nút báo lỗi chương (ô chọn chương và thanh dưới đáy đã có).
+- **6E** [ ] Sáng/tối cho trình sửa bản dịch và các phần còn màu cứng trong `ReaderPage`/`PreviewCanvas`.
+- **7A** [ ] Dịch gộp cả trang một lần gửi (Google thấy cả đoạn hội thoại), tách lại theo dòng, lệch số dòng thì dịch từng câu; đổi khóa cache trang/bộ nhớ dịch.
+- **7B** [ ] Giữ tên riêng theo từng bộ truyện.
+- **7C** [ ] (tùy chọn) AI có gói miễn phí dịch theo ngữ cảnh, cần kiểm tra giới hạn trước.
+
 ### Đợt 6 – Máy xử lý việc nặng (chỉ khi số đo cho thấy cần)
 Oracle Always Free hoặc VPS, hàng đợi cho Chrome ẩn / OCR / model; Vercel vẫn lo phần web.
 Không dùng Codespaces hay nhiều tài khoản Vercel free làm server (hết quota nhanh, dễ vi phạm điều khoản).

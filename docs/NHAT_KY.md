@@ -449,3 +449,15 @@ Cách làm (`components/sfxFilter.ts`, chạy trên máy người đọc trướ
 
 Còn sót: chữ bìa trên nền trắng (lưới chữ "OMNISCIENT READER" → 1 ô "CÁI ĐÓ"), bìa chương tiếng Hàn toàn chữ Nhật (cả trang là chữ Nhật nên không biết là chữ lạ); "呼呼一", "哒哒哒" trên nền phẳng được giữ theo nguyên tắc an toàn.
 - Trên Vercel cá nhân (bản 01ba381), manhwa 3 trang đầu lấy từ cache trang cũ: vẫn bỏ đủ quảng cáo, trang credit, tiêu đề (cache cũ được lọc lại trên máy).
+
+## 11/12/2026 – Xem TruyenQQ, NetTruyen; Đợt 6A: sáng/tối
+
+Xem trang chủ, trang truyện, trang đọc của truyenqqko.com và hinettruyen.com (Lương mở sẵn). Điểm chung: nút bóng đèn sáng/tối, menu Thể loại ▾ (~46 thể loại) và Xếp hạng ▾ (Top ngày/tuần/tháng), Lịch sử, Theo dõi; trang chủ có dải truyện đề cử, lưới truyện mới (NetTruyen: mỗi ô 3 chương mới + thời gian) và cột Top tháng/tuần/ngày; trang truyện có lượt xem/theo dõi, Đọc từ đầu/mới nhất, danh sách chương kèm ngày; trang đọc có phím ← → chuyển chương, chọn chương, thanh dưới đáy, đổi server ảnh, báo lỗi chương, bình luận. Không học: quảng cáo che màn hình, footer đầy link cá cược. Kế hoạch 6A–6E, 7A–7C ghi trong `KE_HOACH.md`.
+
+Đợt 6A:
+- `app/globals.css`: biến màu theo vai trò cho `:root` (sáng, giữ đúng màu cũ) và `[data-theme=dark]`; `@custom-variant dark` theo `data-theme`. Bỏ đổi màu nền theo `prefers-color-scheme` cũ (trước đây máy để tối thì nền body tối nhưng thẻ vẫn trắng).
+- `lib/themeScript.ts` (script chạy trong `<head>`, theo hướng dẫn "preventing flash before hydration" của Next 16), `lib/theme.ts` (`useThemePreference`, `setThemePreference`, nghe đổi sáng/tối của máy khi đang "Theo máy"), `components/ThemeToggle.tsx`.
+- Đổi 286 lớp màu cứng sang màu theo vai trò ở 13 file. Giữ nguyên các nhãn màu riêng trên ảnh bìa và nút Manga/Manhwa/Manhua. Trình đọc/sửa (`ReaderPage` 207 chỗ) để 6E.
+- Điện thoại: thêm nút thì logo + 3 nút bị xuống hai hàng (thiếu 1 px ở 375 px); nút Ủng hộ chỉ còn biểu tượng trái tim dưới 640 px, logo chữ 80 px dưới 400 px → một hàng ở cả 360 px và 375 px.
+
+Kiểm tra (local): tải lại trang ở chế độ tối vẫn tối, body `rgb(15,17,23)`, không lỗi hydration trong console; "Theo máy" đổi ngay khi máy đổi sáng/tối; chụp trang chủ, trang truyện, tìm kiếm, tủ truyện, ủng hộ, trang đọc ở chế độ tối; trang chủ điện thoại ở cả sáng và tối. `tsc` sạch; lint không thêm lỗi mới (các lỗi `no-img-element`, `set-state-in-effect` là lỗi cũ).

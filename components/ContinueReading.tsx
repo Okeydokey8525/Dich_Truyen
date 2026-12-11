@@ -13,18 +13,18 @@ export const sortedHistory = (history: Record<string, HistoryEntry>) =>
 export function HistoryCard({ entry, removable = false }: { entry: HistoryEntry; removable?: boolean }) {
   const progress = entry.pageCount > 0 ? Math.min(100, Math.round((entry.page / entry.pageCount) * 100)) : 0
   return (
-    <div className="group relative flex gap-3 rounded-xl border border-[#dfe2ea] bg-white p-2.5 transition hover:border-[#c9c6f7]">
-      <Link href={resumeHref(entry)} className="h-[76px] w-[54px] shrink-0 overflow-hidden rounded-md bg-[#dfe2ea]">
+    <div className="group relative flex gap-3 rounded-xl border border-line bg-surface p-2.5 transition hover:border-accent-line">
+      <Link href={resumeHref(entry)} className="h-[76px] w-[54px] shrink-0 overflow-hidden rounded-md bg-line">
         {entry.cover ? <img src={entry.cover} alt="" width={60} height={84} loading="lazy" className="h-full w-full object-cover" /> : null}
       </Link>
       <Link href={resumeHref(entry)} className="min-w-0 flex-1 pr-5">
-        <p className="line-clamp-1 font-bold text-[#1f2330]">{entry.title}</p>
-        <p className="mt-0.5 line-clamp-1 text-sm text-[#4a5060]">Chương {entry.chapter}{entry.chapterTitle ? ` – ${entry.chapterTitle}` : ''}</p>
-        <p className="mt-0.5 text-xs text-[#5b6170]">Trang {entry.page}/{entry.pageCount} · {timeAgo(entry.updatedAt)}</p>
-        <div className="mt-2 h-1 overflow-hidden rounded-full bg-[#e6e8ef]" aria-hidden><div className="h-full rounded-full bg-[#4b43c9]" style={{ width: `${progress}%` }} /></div>
+        <p className="line-clamp-1 font-bold text-ink">{entry.title}</p>
+        <p className="mt-0.5 line-clamp-1 text-sm text-ink-soft">Chương {entry.chapter}{entry.chapterTitle ? ` – ${entry.chapterTitle}` : ''}</p>
+        <p className="mt-0.5 text-xs text-muted">Trang {entry.page}/{entry.pageCount} · {timeAgo(entry.updatedAt)}</p>
+        <div className="mt-2 h-1 overflow-hidden rounded-full bg-chip" aria-hidden><div className="h-full rounded-full bg-accent" style={{ width: `${progress}%` }} /></div>
       </Link>
       {removable && (
-        <button type="button" onClick={() => removeHistory(entry.mangaId)} aria-label={`Xóa ${entry.title} khỏi lịch sử`} title="Xóa khỏi lịch sử" className="absolute right-1.5 top-1.5 rounded p-1.5 text-[#5b6170] hover:bg-[#eef0f4] hover:text-[#1f2330]">
+        <button type="button" onClick={() => removeHistory(entry.mangaId)} aria-label={`Xóa ${entry.title} khỏi lịch sử`} title="Xóa khỏi lịch sử" className="absolute right-1.5 top-1.5 rounded p-1.5 text-muted hover:bg-page hover:text-ink">
           <X className="h-4 w-4" />
         </button>
       )}
@@ -40,8 +40,8 @@ export default function ContinueReading({ limit = 4 }: { limit?: number }) {
   return (
     <section className="mb-2">
       <div className="mb-3 flex items-center justify-between">
-        <h2 className="text-xl font-extrabold text-[#1f2330] sm:text-2xl">Đọc tiếp</h2>
-        <Link href="/tu-truyen" className="flex items-center gap-1 text-sm font-semibold text-[#4b43c9] hover:text-[#3b34a8]">Tủ truyện <ArrowRight className="h-4 w-4" /></Link>
+        <h2 className="text-xl font-extrabold text-ink sm:text-2xl">Đọc tiếp</h2>
+        <Link href="/tu-truyen" className="flex items-center gap-1 text-sm font-semibold text-accent-fg hover:text-accent-strong-fg">Tủ truyện <ArrowRight className="h-4 w-4" /></Link>
       </div>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {entries.map((entry) => <HistoryCard key={entry.mangaId} entry={entry} />)}

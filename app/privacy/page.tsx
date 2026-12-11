@@ -1,12 +1,12 @@
 export default function PrivacyPage() {
   return (
-    <main className="min-h-screen bg-[#eef0f4] px-6 py-16 text-[#1f2330]">
+    <main className="min-h-screen bg-page px-6 py-16 text-ink">
       <div className="mx-auto max-w-3xl">
         <h1 className="mb-8 text-4xl font-extrabold">
           Privacy Policy
         </h1>
 
-        <div className="space-y-6 text-[#2f3440] leading-8">
+        <div className="space-y-6 text-ink-2 leading-8">
           <p>
             Readora respects your privacy.
           </p>
@@ -38,7 +38,7 @@ export default function PrivacyPage() {
             policy.
           </p>
 
-          <div className="pt-6 text-sm text-[#5b6170]">
+          <div className="pt-6 text-sm text-muted">
             Contact: tranthanhnguyenviet@gmail.com
           </div>
         </div>

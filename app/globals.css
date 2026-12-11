@@ -1,22 +1,84 @@
 @import "tailwindcss";
 
+/* Đợt 6A: chế độ sáng/tối. <html data-theme="light|dark"> do script trong app/layout.tsx
+   đặt trước khi vẽ trang (lib/theme.ts). Các trang dùng màu theo vai trò (bg-page, text-ink…)
+   thay cho mã màu cứng; dark: trong Tailwind cũng theo data-theme. */
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --page: #eef0f4;          /* nền trang */
+  --surface: #ffffff;       /* thẻ, khung, đầu trang */
+  --surface-2: #f6f7fa;     /* nền phụ, hover */
+  --chip: #e6e8ef;          /* ô xám nhỏ, ảnh chờ tải */
+  --line: #dfe2ea;          /* viền */
+  --line-soft: #eceef3;
+  --line-strong: #d3d7e2;
+  --line-x: #b8bdcb;
+  --ink: #1f2330;           /* chữ chính */
+  --ink-2: #2f3440;
+  --ink-soft: #4a5060;
+  --muted: #5b6170;
+  --muted-2: #6b7180;
+  --accent: #4b43c9;        /* nền nút tím, thanh danh mục */
+  --accent-strong: #3b34a8;
+  --accent-fg: #4b43c9;     /* chữ/biểu tượng tím trên nền thường */
+  --accent-strong-fg: #3b34a8;
+  --accent-soft: #ecebfb;
+  --accent-soft-2: #dedcf8;
+  --accent-line: #c9c6f7;
+  --background: var(--page);
+  --foreground: var(--ink);
+}
+
+[data-theme=dark] {
+  --page: #0f1117;
+  --surface: #181b24;
+  --surface-2: #1f232e;
+  --chip: #272b37;
+  --line: #2b303c;
+  --line-soft: #232733;
+  --line-strong: #363b49;
+  --line-x: #4a5060;
+  --ink: #e7e9ef;
+  --ink-2: #d5d8e1;
+  --ink-soft: #b3b8c5;
+  --muted: #9ba1ae;
+  --muted-2: #8a90a0;
+  --accent: #4840b8;
+  --accent-strong: #5a52d6;
+  --accent-fg: #a9a3ff;
+  --accent-strong-fg: #c4c0ff;
+  --accent-soft: #25233f;
+  --accent-soft-2: #322f57;
+  --accent-line: #4a4699;
+  color-scheme: dark;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-page: var(--page);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-chip: var(--chip);
+  --color-line: var(--line);
+  --color-line-soft: var(--line-soft);
+  --color-line-strong: var(--line-strong);
+  --color-line-x: var(--line-x);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-soft: var(--ink-soft);
+  --color-muted: var(--muted);
+  --color-muted-2: var(--muted-2);
+  --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-strong-fg: var(--accent-strong-fg);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-soft-2: var(--accent-soft-2);
+  --color-accent-line: var(--accent-line);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
 }
 
 body {

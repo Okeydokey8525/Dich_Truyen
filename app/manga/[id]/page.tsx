@@ -49,14 +49,14 @@ export default function MangaDetailPage({ params }: { params: Promise<{ id: stri
     })()
   }, [params])
 
-  if (loading) return <main className="flex min-h-screen items-center justify-center bg-[#eef0f4] text-[#4a5060]"><LoaderCircle className="mr-2 h-5 w-5 animate-spin" />Đang tải...</main>
-  if (error || !manga) return <main className="min-h-screen bg-[#eef0f4] p-8 text-red-700">{error || 'Không tìm thấy truyện'}</main>
+  if (loading) return <main className="flex min-h-screen items-center justify-center bg-page text-ink-soft"><LoaderCircle className="mr-2 h-5 w-5 animate-spin" />Đang tải...</main>
+  if (error || !manga) return <main className="min-h-screen bg-page p-8 text-red-700 dark:text-red-300">{error || 'Không tìm thấy truyện'}</main>
 
   const history = library.history[manga.id]
   const followed = Boolean(library.follows[manga.id])
   const readKeys = new Set(library.read[manga.id] ?? [])
-  const secondaryButton = 'rounded-lg border border-[#d3d7e2] bg-white px-5 py-3 text-sm font-bold text-[#1f2330] transition hover:border-[#4b43c9] hover:text-[#4b43c9]'
-  const primaryButton = 'rounded-lg bg-[#4b43c9] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#3b34a8]'
+  const secondaryButton = 'rounded-lg border border-line-strong bg-surface px-5 py-3 text-sm font-bold text-ink transition hover:border-accent hover:text-accent-fg'
+  const primaryButton = 'rounded-lg bg-accent px-5 py-3 text-sm font-bold text-white transition hover:bg-accent-strong'
 
   const readerHref = (chapter: Chapter, chapterIndex: number) => {
     const previous = chapters[chapterIndex + 1]
@@ -82,22 +82,22 @@ export default function MangaDetailPage({ params }: { params: Promise<{ id: stri
   }
 
   return (
-    <main className="min-h-screen bg-[#eef0f4] text-[#1f2330]">
+    <main className="min-h-screen bg-page text-ink">
       <ReadoraHeader />
       <div className="mx-auto w-full max-w-[1440px] px-4 pt-6 pb-16 sm:px-8">
 
         <section className="grid gap-8 sm:grid-cols-[240px_1fr] lg:grid-cols-[240px_1fr]">
-          <div className="mx-auto h-fit w-full max-w-[240px] self-start overflow-hidden rounded-xl bg-white shadow-lg shadow-black/10 sm:mx-0">
-            {manga.cover ? <img src={manga.cover} alt={manga.title} className="aspect-[3/4] w-full object-cover" /> : <div className="flex aspect-[3/4] items-center justify-center text-[#6b7180]">Chưa có ảnh bìa</div>}
+          <div className="mx-auto h-fit w-full max-w-[240px] self-start overflow-hidden rounded-xl bg-surface shadow-lg shadow-black/10 sm:mx-0">
+            {manga.cover ? <img src={manga.cover} alt={manga.title} className="aspect-[3/4] w-full object-cover" /> : <div className="flex aspect-[3/4] items-center justify-center text-muted-2">Chưa có ảnh bìa</div>}
           </div>
           <div className="self-center">
-            <p className="text-sm uppercase tracking-[0.25em] text-[#5b6170]">{manga.source === 'rawkuma' ? 'Truyện từ Rawkuma' : 'Truyện từ MangaDex'}</p>
-            <h1 className="mt-3 text-4xl font-black leading-tight text-[#1f2330] sm:text-5xl">{manga.title}</h1>
-            <div className="mt-4 flex flex-wrap gap-2">{manga.tags.map((tag) => <span key={tag} className="rounded-full bg-white px-3 py-1 text-xs text-[#2f3440]">{tagName(tag)}</span>)}</div>
+            <p className="text-sm uppercase tracking-[0.25em] text-muted">{manga.source === 'rawkuma' ? 'Truyện từ Rawkuma' : 'Truyện từ MangaDex'}</p>
+            <h1 className="mt-3 text-4xl font-black leading-tight text-ink sm:text-5xl">{manga.title}</h1>
+            <div className="mt-4 flex flex-wrap gap-2">{manga.tags.map((tag) => <span key={tag} className="rounded-full bg-surface px-3 py-1 text-xs text-ink-2">{tagName(tag)}</span>)}</div>
           </div>
           <div className="sm:col-span-2">
             <MangaDescription text={manga.description} />
-            <p className="mt-5 text-sm text-[#5b6170]">{statusName(manga.status)}{manga.year ? ` · năm ${manga.year}` : ''} · {chapterCount} chương</p>
+            <p className="mt-5 text-sm text-muted">{statusName(manga.status)}{manga.year ? ` · năm ${manga.year}` : ''} · {chapterCount} chương</p>
           </div>
         </section>
 
@@ -107,26 +107,26 @@ export default function MangaDetailPage({ params }: { params: Promise<{ id: stri
             <Link href={readerHref(chapters[0], 0)} className={history ? secondaryButton : primaryButton}>Đọc chương mới nhất</Link>
             <Link href={readerHref(chapters[chapters.length - 1], chapters.length - 1)} className={secondaryButton}>Đọc chương đầu tiên</Link>
           </>}
-          <button type="button" aria-pressed={followed} onClick={() => setFollow({ mangaId: manga.id, title: manga.title, cover: manga.cover }, !followed)} className={`${secondaryButton} inline-flex items-center gap-2 ${followed ? 'border-[#4b43c9] text-[#4b43c9]' : ''}`}>
+          <button type="button" aria-pressed={followed} onClick={() => setFollow({ mangaId: manga.id, title: manga.title, cover: manga.cover }, !followed)} className={`${secondaryButton} inline-flex items-center gap-2 ${followed ? 'border-accent text-accent-fg' : ''}`}>
             {followed ? <BellRing className="h-4 w-4" /> : <Bell className="h-4 w-4" />}{followed ? 'Đang theo dõi' : 'Theo dõi'}
           </button>
         </div>
 
         <section className="mt-12">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-2xl font-black text-[#1f2330]">Danh sách chương</h2>
-            {chapters.length > 10 && <label className="flex h-10 w-full items-center gap-2 rounded-lg bg-white px-3 text-sm sm:w-64"><Search className="h-4 w-4 shrink-0 text-[#5b6170]" /><input value={chapterQuery} onChange={(event) => setChapterQuery(event.target.value)} inputMode="search" placeholder="Tìm chương, ví dụ 12" aria-label="Tìm chương" className="min-w-0 flex-1 bg-transparent text-[#1f2330] outline-none placeholder:text-[#6b7180]" /></label>}
+            <h2 className="text-2xl font-black text-ink">Danh sách chương</h2>
+            {chapters.length > 10 && <label className="flex h-10 w-full items-center gap-2 rounded-lg bg-surface px-3 text-sm sm:w-64"><Search className="h-4 w-4 shrink-0 text-muted" /><input value={chapterQuery} onChange={(event) => setChapterQuery(event.target.value)} inputMode="search" placeholder="Tìm chương, ví dụ 12" aria-label="Tìm chương" className="min-w-0 flex-1 bg-transparent text-ink outline-none placeholder:text-muted-2" /></label>}
           </div>
-          <div className="overflow-hidden rounded-xl border border-[#dfe2ea] bg-white">
-            {chapters.length === 0 ? <div className="p-5 text-sm text-[#5b6170]">Chưa có chương đọc được.</div> : visibleChapters.length === 0 ? <div className="p-5 text-sm text-[#5b6170]">Không có chương nào khớp “{chapterQuery}”.</div> : visibleChapters.map(({ chapter, index: chapterIndex }) => {
+          <div className="overflow-hidden rounded-xl border border-line bg-surface">
+            {chapters.length === 0 ? <div className="p-5 text-sm text-muted">Chưa có chương đọc được.</div> : visibleChapters.length === 0 ? <div className="p-5 text-sm text-muted">Không có chương nào khớp “{chapterQuery}”.</div> : visibleChapters.map(({ chapter, index: chapterIndex }) => {
               const isCurrent = history?.chapter === chapter.chapter && (!history.chapterUrl.includes('/chapter/') || history.chapterUrl.endsWith(chapter.id))
               const isRead = chapterKeys(chapter.id, chapter.chapter).some((key) => readKeys.has(key))
-              return <Link key={chapter.id} href={isCurrent && history ? resumeHref(history) : readerHref(chapter, chapterIndex)} className="flex items-center justify-between gap-4 border-b border-[#dfe2ea] px-4 py-4 transition last:border-0 hover:bg-[#f6f7fa] sm:px-5">
+              return <Link key={chapter.id} href={isCurrent && history ? resumeHref(history) : readerHref(chapter, chapterIndex)} className="flex items-center justify-between gap-4 border-b border-line px-4 py-4 transition last:border-0 hover:bg-surface-2 sm:px-5">
                 <span className="min-w-0">
-                  <span className={`block font-bold ${isRead && !isCurrent ? 'text-[#5b6170]' : 'text-[#1f2330]'}`}>Chương {chapter.chapter}{isCurrent ? <span className="ml-2 rounded bg-[#ecebfb] px-1.5 py-0.5 text-[11px] font-semibold text-[#4b43c9]">Đang đọc · trang {history.page}/{history.pageCount}</span> : isRead ? <span className="ml-2 text-[11px] font-semibold text-[#6b7180]">Đã đọc</span> : null}</span>
-                  {chapter.title && <span className="mt-1 block text-sm text-[#5b6170]">{chapter.title}</span>}
+                  <span className={`block font-bold ${isRead && !isCurrent ? 'text-muted' : 'text-ink'}`}>Chương {chapter.chapter}{isCurrent ? <span className="ml-2 rounded bg-accent-soft px-1.5 py-0.5 text-[11px] font-semibold text-accent-fg">Đang đọc · trang {history.page}/{history.pageCount}</span> : isRead ? <span className="ml-2 text-[11px] font-semibold text-muted-2">Đã đọc</span> : null}</span>
+                  {chapter.title && <span className="mt-1 block text-sm text-muted">{chapter.title}</span>}
                 </span>
-                <span className="shrink-0 text-xs text-[#6b7180]">{languageName(chapter.language)}{chapter.pages ? ` · ${chapter.pages} trang` : ''}</span>
+                <span className="shrink-0 text-xs text-muted-2">{languageName(chapter.language)}{chapter.pages ? ` · ${chapter.pages} trang` : ''}</span>
               </Link>
             })}
           </div>

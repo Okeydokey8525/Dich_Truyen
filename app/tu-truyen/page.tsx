@@ -17,40 +17,40 @@ export default function LibraryPage() {
   }
 
   return (
-    <main className="min-h-screen bg-[#eef0f4] text-[#1f2330]">
+    <main className="min-h-screen bg-page text-ink">
       <ReadoraHeader />
       <div className="mx-auto w-full max-w-[1440px] px-4 pb-20 sm:px-8">
         <section className="pt-8">
           <h1 className="text-3xl font-black sm:text-4xl">Tủ truyện</h1>
-          <p className="mt-2 max-w-2xl text-sm text-[#4a5060]">Lưu trên trình duyệt của máy này, không cần tài khoản. Đổi máy, đổi trình duyệt hoặc xóa dữ liệu trình duyệt thì tủ truyện sẽ trống.</p>
+          <p className="mt-2 max-w-2xl text-sm text-ink-soft">Lưu trên trình duyệt của máy này, không cần tài khoản. Đổi máy, đổi trình duyệt hoặc xóa dữ liệu trình duyệt thì tủ truyện sẽ trống.</p>
         </section>
 
         <section className="mt-10">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-2xl font-bold">Đang đọc <span className="text-base font-semibold text-[#5b6170]">({history.length})</span></h2>
-            {history.length > 0 && <button type="button" onClick={confirmClear} className="rounded-lg border border-[#d3d7e2] bg-white px-3 py-1.5 text-sm text-[#4a5060] hover:border-red-400 hover:text-red-700">Xóa lịch sử</button>}
+            <h2 className="text-2xl font-bold">Đang đọc <span className="text-base font-semibold text-muted">({history.length})</span></h2>
+            {history.length > 0 && <button type="button" onClick={confirmClear} className="rounded-lg border border-line-strong bg-surface px-3 py-1.5 text-sm text-ink-soft hover:border-red-400 hover:text-red-700">Xóa lịch sử</button>}
           </div>
           {history.length === 0
-            ? <p className="rounded-lg border border-[#dfe2ea] bg-white p-5 text-sm text-[#4a5060]">Chưa đọc truyện nào trên máy này. <Link href="/" className="font-semibold text-[#4b43c9] hover:text-[#3b34a8]">Tìm truyện để đọc</Link></p>
+            ? <p className="rounded-lg border border-line bg-surface p-5 text-sm text-ink-soft">Chưa đọc truyện nào trên máy này. <Link href="/" className="font-semibold text-accent-fg hover:text-accent-strong-fg">Tìm truyện để đọc</Link></p>
             : <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{history.map((entry) => <HistoryCard key={entry.mangaId} entry={entry} removable />)}</div>}
         </section>
 
         <section className="mt-12">
-          <h2 className="mb-4 text-2xl font-bold">Đang theo dõi <span className="text-base font-semibold text-[#5b6170]">({follows.length})</span></h2>
+          <h2 className="mb-4 text-2xl font-bold">Đang theo dõi <span className="text-base font-semibold text-muted">({follows.length})</span></h2>
           {follows.length === 0
-            ? <p className="rounded-lg border border-[#dfe2ea] bg-white p-5 text-sm text-[#4a5060]">Chưa theo dõi truyện nào. Bấm “Theo dõi” ở trang truyện để thêm vào đây.</p>
+            ? <p className="rounded-lg border border-line bg-surface p-5 text-sm text-ink-soft">Chưa theo dõi truyện nào. Bấm “Theo dõi” ở trang truyện để thêm vào đây.</p>
             : <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
                 {follows.map((item) => {
                   const reading = library.history[item.mangaId]
                   return (
                     <div key={item.mangaId} className="group min-w-0">
-                      <Link href={`/manga/${item.mangaId}`} className="block aspect-[3/4] overflow-hidden rounded-lg bg-[#dfe2ea]">
-                        {item.cover ? <img src={item.cover} alt={item.title} width={256} height={341} loading="lazy" className="h-full w-full object-cover transition duration-300 group-hover:scale-105" /> : <div className="flex h-full items-center justify-center text-xs text-[#4a5060]">Chưa có ảnh bìa</div>}
+                      <Link href={`/manga/${item.mangaId}`} className="block aspect-[3/4] overflow-hidden rounded-lg bg-line">
+                        {item.cover ? <img src={item.cover} alt={item.title} width={256} height={341} loading="lazy" className="h-full w-full object-cover transition duration-300 group-hover:scale-105" /> : <div className="flex h-full items-center justify-center text-xs text-ink-soft">Chưa có ảnh bìa</div>}
                       </Link>
-                      <Link href={`/manga/${item.mangaId}`} className="mt-2 line-clamp-2 text-sm font-bold text-[#1f2330] hover:text-[#4b43c9]">{item.title}</Link>
-                      <div className="mt-1 flex items-center justify-between gap-2 text-xs text-[#4a5060]">
+                      <Link href={`/manga/${item.mangaId}`} className="mt-2 line-clamp-2 text-sm font-bold text-ink hover:text-accent-fg">{item.title}</Link>
+                      <div className="mt-1 flex items-center justify-between gap-2 text-xs text-ink-soft">
                         <span className="truncate">{reading ? `Đã đọc tới chương ${reading.chapter}` : 'Chưa đọc'}</span>
-                        <button type="button" onClick={() => setFollow(item, false)} aria-label={`Bỏ theo dõi ${item.title}`} title="Bỏ theo dõi" className="shrink-0 rounded p-2 text-[#4b43c9] hover:bg-[#ecebfb]"><BellRing className="h-4 w-4" /></button>
+                        <button type="button" onClick={() => setFollow(item, false)} aria-label={`Bỏ theo dõi ${item.title}`} title="Bỏ theo dõi" className="shrink-0 rounded p-2 text-accent-fg hover:bg-accent-soft"><BellRing className="h-4 w-4" /></button>
                       </div>
                     </div>
                   )

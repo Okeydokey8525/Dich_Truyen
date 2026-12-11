@@ -59,41 +59,41 @@ export default function MangaDexCategoryPage({ category }: { category: string })
     .filter((index) => index === 0 || index === pageCount - 1 || Math.abs(index - page) <= 2)
 
   return (
-    <main className="min-h-screen bg-[#eef0f4] text-[#1f2330]">
+    <main className="min-h-screen bg-page text-ink">
       <ReadoraHeader sticky />
       <div className="mx-auto w-full max-w-[1440px] px-4 pb-20 sm:px-8">
         <div className="mt-8 flex items-end justify-between gap-4">
           <div>
-            <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#4b43c9]">Thư viện Readora</p>
-            <h1 className="mt-2 text-3xl font-black text-[#1f2330] sm:text-4xl">{info.title}</h1>
-            <p className="mt-2 max-w-2xl text-[#4a5060]">{info.description}</p>
+            <p className="text-xs font-bold uppercase tracking-[0.2em] text-accent-fg">Thư viện Readora</p>
+            <h1 className="mt-2 text-3xl font-black text-ink sm:text-4xl">{info.title}</h1>
+            <p className="mt-2 max-w-2xl text-ink-soft">{info.description}</p>
           </div>
-          <Link href="/" className="hidden items-center gap-2 text-sm font-semibold text-[#4b43c9] hover:text-[#3b34a8] sm:flex">
+          <Link href="/" className="hidden items-center gap-2 text-sm font-semibold text-accent-fg hover:text-accent-strong-fg sm:flex">
             <ArrowLeft className="h-4 w-4" /> Trang chủ
           </Link>
         </div>
 
-        {loading && <div className="py-24 text-center text-[#4a5060]">Đang tải danh sách truyện...</div>}
-        {error && <div className="mt-8 rounded-lg border border-red-200 bg-red-50 p-4 text-red-800">{error}</div>}
+        {loading && <div className="py-24 text-center text-ink-soft">Đang tải danh sách truyện...</div>}
+        {error && <div className="mt-8 rounded-lg border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/40 p-4 text-red-800 dark:text-red-200">{error}</div>}
         {!loading && !error && (
           <div className="mt-8 grid grid-cols-2 gap-x-3.5 gap-y-5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
             {items.map((item, index) => <MangaTile key={item.id} item={item} priority={index < 6} />)}
           </div>
         )}
 
-        {!loading && !error && items.length === 0 && <p className="py-24 text-center text-[#4a5060]">Chưa có truyện trong danh mục này.</p>}
+        {!loading && !error && items.length === 0 && <p className="py-24 text-center text-ink-soft">Chưa có truyện trong danh mục này.</p>}
 
         {!loading && !error && items.length > 0 && (
           <nav className="mt-12 flex flex-wrap items-center justify-center gap-2" aria-label="Phân trang danh sách truyện">
-            <button type="button" disabled={page === 0} onClick={() => setPage((current) => Math.max(0, current - 1))} className="rounded-lg border border-[#d3d7e2] bg-white px-3 py-2 text-sm font-semibold text-[#1f2330] enabled:hover:bg-[#f6f7fa] disabled:cursor-not-allowed disabled:opacity-40">Trang trước</button>
+            <button type="button" disabled={page === 0} onClick={() => setPage((current) => Math.max(0, current - 1))} className="rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm font-semibold text-ink enabled:hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-40">Trang trước</button>
             {visiblePages.map((pageIndex, index) => (
               <span key={pageIndex} className="contents">
-                {index > 0 && visiblePages[index - 1] !== pageIndex - 1 && <span className="px-1 text-[#5b6170]">…</span>}
-                <button type="button" onClick={() => setPage(pageIndex)} className={`h-9 min-w-9 rounded-lg px-2 text-sm font-semibold ${pageIndex === page ? 'bg-[#4b43c9] text-white' : 'border border-[#d3d7e2] bg-white text-[#1f2330] hover:bg-[#f6f7fa]'}`}>{pageIndex + 1}</button>
+                {index > 0 && visiblePages[index - 1] !== pageIndex - 1 && <span className="px-1 text-muted">…</span>}
+                <button type="button" onClick={() => setPage(pageIndex)} className={`h-9 min-w-9 rounded-lg px-2 text-sm font-semibold ${pageIndex === page ? 'bg-accent text-white' : 'border border-line-strong bg-surface text-ink hover:bg-surface-2'}`}>{pageIndex + 1}</button>
               </span>
             ))}
-            <button type="button" disabled={page + 1 >= pageCount} onClick={() => setPage((current) => Math.min(pageCount - 1, current + 1))} className="rounded-lg border border-[#d3d7e2] bg-white px-3 py-2 text-sm font-semibold text-[#1f2330] enabled:hover:bg-[#f6f7fa] disabled:cursor-not-allowed disabled:opacity-40">Trang sau</button>
-            <span className="ml-2 text-xs text-[#4a5060]">Trang {page + 1}/{pageCount}</span>
+            <button type="button" disabled={page + 1 >= pageCount} onClick={() => setPage((current) => Math.min(pageCount - 1, current + 1))} className="rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm font-semibold text-ink enabled:hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-40">Trang sau</button>
+            <span className="ml-2 text-xs text-ink-soft">Trang {page + 1}/{pageCount}</span>
           </nav>
         )}
       </div>
