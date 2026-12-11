@@ -60,8 +60,8 @@ Kết quả: trang 3 bóng thoại 7,6–9,2 s → 0,9–1,4 s (câu mới), ~0,
 ### Đợt 2 – Bản dịch đẹp (nhánh `ui/dot-2-hien-thi-ban-dich`)
 0. [x] Không phủ ô lên logo/tên truyện, credit, tên web, chữ OCR đọc nhầm: bỏ vùng chỉ có chữ Latin trong chương chữ không Latin; bỏ ô khi Google trả nguyên văn hoặc chỉ phiên âm (`components/translationFilters.ts`). (Thêm 05/12 từ ảnh lỗi Lương gửi.)
 1. [x] Lấy màu nền quanh ô chữ thay ô trắng; chữ tự đổi trắng/đen theo nền, có viền; bo góc, mờ viền khung. **(đã duyệt)** (`components/overlayPaint.ts`, dùng cho cả hai chế độ đọc.)
-2. Font truyện tranh có dấu tiếng Việt, nhúng vào web. **Lương chọn từ bảng xem thử.**
-3. Cỡ chữ tối thiểu: **chưa chốt**. Hướng nghiên cứu: cỡ chữ tính theo kích thước ô và độ phân giải ảnh, không dùng một con số cố định; ô quá nhỏ thì cho nới khung.
+2. [x] Font truyện tranh có dấu tiếng Việt, nhúng vào web: **Patrick Hand** (Lương chọn 11/12, làm ở đợt 5G).
+3. [x] Cỡ chữ tối thiểu theo bề rộng trang đang hiển thị (~1,6 %, 10–13 px); chưa vừa thì nới khung (Lương chọn 11/12, đợt 5G).
 4. [x] Xóa nét chữ gốc bằng mask + inpainting nhẹ. **(đã duyệt)** Làm bằng xử lý ảnh trên trình duyệt, không cần model (`components/textEraser.ts`): phân loại nền phẳng / chuyển màu / phức tạp trên dải viền quanh chữ, tách nét chữ bằng ngưỡng kép, tô lại bằng màu lan từ nền xung quanh; kết quả là "miếng vá" PNG đặt dưới chữ dịch.
 5. [x] Nút "Xem bản gốc / bản dịch". **(đã duyệt)** Nút ở đầu chương (cả hai chế độ) và trong ô nổi "x / y" (cuộn dọc); chỉ ẩn lớp chữ dịch + miếng vá, bản dịch vẫn giữ và vẫn dịch ngầm.
 
@@ -91,6 +91,7 @@ Chia 4 phần (Lương duyệt 05/12, làm 5A trước):
   - **5C-1** [x] Đầu trang mới (trắng + thanh danh mục tím), trang chủ, trang danh mục, Tủ truyện; lọc Manga/Manhwa/Manhua.
   - **5C-2** [x] Chuyển nốt trang truyện, tìm kiếm, giới thiệu, nguồn, ủng hộ, chân trang sang nền sáng; trình đọc giữ nền tối.
 - **5D** [x] Tùy chọn đọc: độ rộng trang, khoảng cách, nền, cỡ chữ + font bản dịch (gộp mục 2.2).
+- **5G** [x] Phông Patrick Hand cho chữ dịch + cỡ chữ tối thiểu theo bề rộng trang, nới khung khi chưa vừa (mục 2.2, 2.3).
 - **5F** [x] Ảnh trang lỗi thì tự lấy lại link (nút "Thử lại"), chế độ từng trang mở lại đúng trang, báo rõ chương link ngoài; đo hiệu năng giả lập điện thoại (PageSpeed API hết lượt, xem `NHAT_KY.md` 11/12).
 - **5E** [x] Cuộn dọc tự dịch nối tiếp tới hết chương: ưu tiên trang đang đọc + 2 trang kế, xong thì dịch tiếp các trang sau mà không cần cuộn (Lương yêu cầu 06/12; đổi so với đợt 1b "không dịch dồn cả chương").
 

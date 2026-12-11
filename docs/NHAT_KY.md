@@ -359,3 +359,19 @@ Số đo bản nháp (chưa có nhãn thật):
 - CLS = 0 ở mọi lần đo; FCP ~1,0–1,2 s ở cả hai bản.
 - Trang truyện trên điện thoại: bản mới tải ít hơn (578 so với 933 KB) nhưng chưa nhanh hơn: LCP chồng nhau (3 lần: 3,5–4,1 s so với 3,4–3,6 s), TBT bản mới cao hơn ở cả 3 lần (914–1173 ms so với 784–872 ms), có thể do JavaScript thêm ở đợt 5B/5C (tủ truyện, danh sách chương); chưa xác minh nguyên nhân.
 - Trang chủ bản mới: LCP giảm khoảng một nửa và tải ít hơn khoảng một nửa so với web gốc. Còn xa mục tiêu "PageSpeed ≥ 85": TBT (JavaScript chạy chặn) vẫn ~1 s trên điện thoại, LCP ~3,7–4 s. Muốn đo điểm thật cần khóa API PageSpeed (miễn phí, cần tài khoản Google) hoặc chạy Lighthouse.
+
+## 11/12/2026 – Đợt 5G: phông Patrick Hand, cỡ chữ tối thiểu
+
+Lương chọn (11/12): phông Patrick Hand; cỡ chữ tối thiểu theo bề rộng trang.
+- Phông: `lib/readerFonts.ts` dùng `next/font/google` (latin + vietnamese, độ đậm 400, `preload: false` nên trang chủ không tải). Thay Comic Sans ở lựa chọn "Truyện tranh" (Android không có Comic Sans nên trước đây hiện phông khác). Trình đọc gọi `document.fonts.load` rồi đo lại chữ; bỏ `font-semibold` ở ô chữ để không tô đậm giả.
+- Cỡ chữ: sàn = 1,6 % bề rộng trang đang hiển thị, kẹp 10–13 px, nhân hệ số cỡ chữ (trước đây sàn 4 px). Ở cỡ sàn mà chưa vừa: nới khung quanh tâm ô, rộng thêm tối đa 30 %, rồi cao thêm đúng phần chữ cần (không cắt chữ); khung được giữ trong ảnh.
+- Đo (local, chương 10 "Yoimiya Nagi", 6 trang đầu, Puppeteer):
+
+| | Điện thoại 390 px (trang rộng 358 px) | Máy tính 1366 px (trang rộng 800 px) |
+|---|---|---|
+| Trước: số ô · nhỏ nhất · trung vị · ô < 8 px · ô bị cắt chữ | 36 · 4 px · 5 px · 35 · 7 | 12 · 4 px · 12,5 px · 1 · 0 |
+| Sau | 36 · 10 px · 10 px · 0 · 0 | 12 · 12 px · 13,1 px · 0 · 0 |
+
+- Đánh đổi: trên điện thoại một số ô nới ra lấn mép bóng thoại (thấy trong ảnh `5g-sau-dt-trang2.jpg`), đổi lại đọc được và không mất chữ.
+- `tsc` pass; lint không thêm lỗi (overlayLayout, readerPrefs, readerFonts, LongStripReader 0; PreviewCanvas 0E/3W như trước).
+- Trên Vercel cá nhân: số đo giống hệt local (điện thoại 36 ô đều 10 px, 0 ô cắt chữ; máy tính 12–13,1 px), phông là Patrick Hand. Phông tải ở trang đọc: 3 file woff2, tổng 30 KB; trang chủ: 0 file phông.
