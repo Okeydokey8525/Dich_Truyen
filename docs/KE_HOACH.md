@@ -91,7 +91,8 @@ Chia 4 phần (Lương duyệt 05/12, làm 5A trước):
   - **5C-1** [x] Đầu trang mới (trắng + thanh danh mục tím), trang chủ, trang danh mục, Tủ truyện; lọc Manga/Manhwa/Manhua.
   - **5C-2** [x] Chuyển nốt trang truyện, tìm kiếm, giới thiệu, nguồn, ủng hộ, chân trang sang nền sáng; trình đọc giữ nền tối.
 - **5D** [x] Tùy chọn đọc: độ rộng trang, khoảng cách, nền, cỡ chữ + font bản dịch (gộp mục 2.2).
-- **5H-1** [x] Xếp chữ dịch vào trong bong bóng thoại (chế độ cuộn dọc): tìm vùng cùng màu nền quanh khung chữ, chọn hình cho chữ to nhất. Còn 5H-2 (xếp theo hình bầu dục, áp cho chế độ từng trang) và 5H-3 (đo trên 63 trang M0).
+- **5H-1** [x] Xếp chữ dịch vào trong bong bóng thoại (chế độ cuộn dọc): tìm vùng cùng màu nền quanh khung chữ, chọn hình cho chữ to nhất. Còn 5H-3 (đo trên 63 trang M0).
+- **5H-2** [x] Xếp từng dòng theo bề rộng thật của bong bóng ở dòng đó (dòng giữa dài, trên/dưới ngắn); áp cho cả chế độ từng trang.
 - **5G** [x] Phông Patrick Hand cho chữ dịch + cỡ chữ tối thiểu theo bề rộng trang, nới khung khi chưa vừa (mục 2.2, 2.3).
 - **5F** [x] Ảnh trang lỗi thì tự lấy lại link (nút "Thử lại"), chế độ từng trang mở lại đúng trang, báo rõ chương link ngoài; đo hiệu năng giả lập điện thoại (PageSpeed API hết lượt, xem `NHAT_KY.md` 11/12).
 - **5E** [x] Cuộn dọc tự dịch nối tiếp tới hết chương: ưu tiên trang đang đọc + 2 trang kế, xong thì dịch tiếp các trang sau mà không cần cuộn (Lương yêu cầu 06/12; đổi so với đợt 1b "không dịch dồn cả chương").

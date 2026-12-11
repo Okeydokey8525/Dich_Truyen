@@ -406,3 +406,22 @@ Số đo (local, Puppeteer; cỡ chữ của các ô trên các trang đầu):
 - Hạn chế còn lại: trên điện thoại, bong bóng của manga trắng đen chỉ rộng 40–70 px nên câu tiếng Việt dài vẫn xuống 9–9,5 px; hình chữ nhật bên trong bong bóng bầu dục bỏ phí khoảng 1/3 diện tích. Hướng 5H-2: xếp từng dòng theo bề rộng thật của bong bóng ở dòng đó.
 - Chưa kiểm: bong bóng nền tối chữ trắng, truyện có nền tranh rối sát chữ.
 - Trên Vercel cá nhân (bản ed0ffb6, chương trắng đen): điện thoại 49/49 ô xếp trong vùng tìm được, trung vị 9 px, 0 ô cắt chữ; máy tính 19/19 ô, trung vị 16,6 px, 0 ô cắt chữ (số ô nhiều hơn local vì trang lấy từ cache dịch sẵn).
+
+## 11/12/2026 – Đợt 5H-2: xếp từng dòng theo hình bong bóng
+
+- `bubbleFit` trả thêm hình dạng: ở mỗi hàng (theo lưới làm việc ≤ 240 điểm), đoạn liền cùng màu nền chứa cột tâm khung chữ, đi lên/xuống tới khi gặp viền.
+- `overlayLayout.layoutInShape`: thử cỡ từ trần xuống sàn (bước 0,5 px), với mỗi cỡ thử 1, 2, 3… dòng đặt giữa bong bóng; dòng thứ i rộng tối đa bằng bong bóng ở độ cao của dòng đó (đối xứng quanh cột tâm, chừa 0,3 cỡ chữ mỗi bên), không cắt đôi từ. Bề rộng từ đo một lần ở 100 px rồi nhân tỉ lệ nên nhanh. Dùng khi cho chữ to bằng hoặc hơn cách hình chữ nhật (5H-1), hoặc khi cách đó phải nới khung.
+- Chế độ từng trang cũng xếp trong bong bóng (trình sửa chỉ đổi chữ, không dời ô nên dữ liệu bong bóng vẫn đúng).
+
+Số đo (local, cùng cách đo 5H-1; trung vị · ô 8–10 px · ô cắt chữ · ô xếp theo hình):
+
+| Chương | Màn hình | 5H-1 | 5H-2 |
+|---|---|---|---|
+| Manga trắng đen (6 trang, 36 ô) | Điện thoại | 9 px · 24 · 0 · – | **10 px · 17** · 0 · 23/36 |
+| như trên (12 ô) | Máy tính | 16,6 px · 0 · 0 | 16,6 px · 0 · 0 · 11/12 |
+| Manhwa màu (25 ô) | Điện thoại | 13 px · 4 · 0 | 13 px · 3 · 0 · 19/25 |
+| Manhua màu (12 ô) | Điện thoại | 13 px · 1 · 0 | 13 px · 1 · 0 · 9/12 |
+
+- Chế độ từng trang (máy tính, trang 2): 5/5 ô xếp theo hình, cỡ 17,6–22 px, không lỗi trên trang.
+- Ô không xếp theo hình được (13/36 trên điện thoại) là bong bóng quá nhỏ hoặc có từ dài hơn bề rộng dòng; các ô này giữ cách 5H-1.
+- Trên Vercel cá nhân (bản 588b6a2): giống hệt local (điện thoại 36 ô, trung vị 10 px, 23 ô xếp theo hình, 0 ô cắt chữ; máy tính trung vị 16,6 px, 11/12 ô xếp theo hình).
