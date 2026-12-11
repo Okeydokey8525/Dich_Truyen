@@ -461,3 +461,17 @@ Xem trang chủ, trang truyện, trang đọc của truyenqqko.com và hinettruy
 - Điện thoại: thêm nút thì logo + 3 nút bị xuống hai hàng (thiếu 1 px ở 375 px); nút Ủng hộ chỉ còn biểu tượng trái tim dưới 640 px, logo chữ 80 px dưới 400 px → một hàng ở cả 360 px và 375 px.
 
 Kiểm tra (local): tải lại trang ở chế độ tối vẫn tối, body `rgb(15,17,23)`, không lỗi hydration trong console; "Theo máy" đổi ngay khi máy đổi sáng/tối; chụp trang chủ, trang truyện, tìm kiếm, tủ truyện, ủng hộ, trang đọc ở chế độ tối; trang chủ điện thoại ở cả sáng và tối. `tsc` sạch; lint không thêm lỗi mới (các lỗi `no-img-element`, `set-state-in-effect` là lỗi cũ).
+
+## 11/12/2026 – Đợt 6B: thể loại, xếp hạng, cột Top, 3 chương mỗi ô
+
+- `lib/genres.ts`: 42 thể loại/chủ đề/đối tượng có tên tiếng Việt và mã tag MangaDex (bỏ các tag nhạy cảm: gore, bạo lực tình dục, loạn luân, loli, shota) và 6 bảng xếp hạng.
+- `/api/mangadex`:
+  - `action=genre&slug=&sort=latest|popular&page=` (lọc `includedTags[]` hoặc `publicationDemographic[]`).
+  - Danh mục mới `top-week`, `top-month` (theo dõi nhiều nhất trong các truyện có chương mới 7/30 ngày, dùng `updatedAtSince`), `top-rated`. Số trang tính theo tổng thật khi có bộ lọc.
+  - Trang chủ trả thêm `top: {week, month, all}` (10 truyện mỗi bảng, kèm lượt theo dõi và điểm từ `/statistics/manga`).
+  - `action=recent-chapters&ids=`: 3 chương mới nhất (khác số chương, bỏ chương chỉ có link ngoài) của tối đa 18 truyện, gọi 3 truyện một lúc. Trang chủ gọi sau khi đã hiện nên không chậm thêm.
+- MangaDex không có lượt xem theo ngày/tuần, nên "Top tuần" ghi rõ là theo lượt theo dõi trong số truyện có chương mới 7 ngày qua.
+- Thanh tím: Trang chủ, Thể loại ▾, Xếp hạng ▾, Chương mới, Manga, Manhwa, Manhua, Lịch sử, Theo dõi, Nguồn truyện, Giới thiệu. "Đề xuất" và "Truyện mới thêm" chuyển vào Xếp hạng. Bảng thả xuống nằm ngoài dải cuộn ngang nên dùng được trên điện thoại; bấm ra ngoài, Esc hoặc đổi trang thì đóng.
+- Trang chủ: từ 1280 px chia 2 cột (lưới 5 cột, 15 truyện + bảng Top bên phải); hẹp hơn thì bảng Top nằm giữa hai lưới. Điện thoại 2 cột ẩn truyện thứ 15 cho chẵn hàng.
+
+Số đo (local): Top tuần 01 One Piece 142,9 N theo dõi; Top tuần có 421 truyện (18 trang), Đánh giá cao 7512, Hành động 13124, Josei 2012 (84 trang). Chụp trang chủ sáng/tối, menu Thể loại (máy tính, điện thoại tối), Xếp hạng, trang Hành động, Top tuần. `tsc` sạch; lint không thêm lỗi (route.ts vẫn 33 lỗi `any` cũ).

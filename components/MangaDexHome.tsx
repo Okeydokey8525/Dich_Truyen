@@ -8,10 +8,13 @@ import ContinueReading from './ContinueReading'
 import { setFollow, useLibrary } from '@/lib/library'
 import { languageName, statusName, timeAgo } from '@/lib/viLabels'
 
-export type MangaCard = { id: string; chapterId?: string; title: string; description: string; cover: string | null; tags: string[]; year: number | null; status?: string | null; chapter?: string; chapterTitle?: string; group?: string; publishedAt?: string | null; author?: string; language?: string | null }
+export type RecentChapter = { id: string; chapter: string; publishedAt: string | null; language: string | null }
+export type MangaCard = { id: string; chapterId?: string; title: string; description: string; cover: string | null; tags: string[]; year: number | null; status?: string | null; chapter?: string; chapterTitle?: string; group?: string; publishedAt?: string | null; author?: string; language?: string | null; recentChapters?: RecentChapter[]; follows?: number | null; rating?: number | null }
 type Sections = { popularNew: MangaCard[]; recommended: MangaCard[]; latest: MangaCard[]; recentlyAdded: MangaCard[]; selfPublished: MangaCard[]; recentlyUpdated: MangaCard[] }
+type TopLists = { week: MangaCard[]; month: MangaCard[]; all: MangaCard[] }
 
 const emptySections: Sections = { popularNew: [], recommended: [], latest: [], recentlyAdded: [], selfPublished: [], recentlyUpdated: [] }
+const emptyTop: TopLists = { week: [], month: [], all: [] }
 
 export function Cover({ item, className = '', priority = false }: { item: MangaCard; className?: string; priority?: boolean }) {
   // width/height (tỉ lệ bìa 3:4) giúp trình duyệt giữ chỗ trước khi ảnh về, tránh nhảy bố cục.
@@ -52,10 +55,71 @@ export function MangaTile({ item, badge, priority = false, showChapter = false }
         <FollowButton item={item} />
       </div>
       <Link href={`/manga/${item.id}`} className="mt-2 block truncate text-center text-sm font-bold text-ink hover:text-accent-fg">{item.title}</Link>
-      {showChapter
-        ? <Link href={chapterReaderHref(item)} className="mt-0.5 block truncate text-center text-[13px] text-ink-soft hover:text-accent-fg">Chương {item.chapter || '—'}</Link>
-        : <p className="mt-0.5 truncate text-center text-[13px] text-ink-soft">{statusName(item.status)}{item.year ? ` · ${item.year}` : ''}</p>}
+      {showChapter && item.recentChapters && item.recentChapters.length > 1
+        ? <ChapterLines item={item} />
+        : showChapter
+          ? <Link href={chapterReaderHref(item)} className="mt-0.5 block truncate text-center text-[13px] text-ink-soft hover:text-accent-fg">Chương {item.chapter || '—'}</Link>
+          : <p className="mt-0.5 truncate text-center text-[13px] text-ink-soft">{statusName(item.status)}{item.year ? ` · ${item.year}` : ''}</p>}
     </div>
+  )
+}
+
+// Đợt 6B: 3 chương mới nhất dưới ô truyện (giống NetTruyen): số chương bên trái, thời gian bên phải.
+function ChapterLines({ item }: { item: MangaCard }) {
+  return (
+    <ul className="mt-1 space-y-0.5">
+      {(item.recentChapters ?? []).map((chapter) => (
+        <li key={chapter.id} className="flex items-baseline justify-between gap-2 text-[12.5px]">
+          <Link href={chapterReaderHref({ ...item, chapterId: chapter.id, chapter: chapter.chapter, chapterTitle: '' })} className="truncate text-ink-soft hover:text-accent-fg">Chương {chapter.chapter}</Link>
+          <span className="shrink-0 text-[11.5px] italic text-muted-2">{timeAgo(chapter.publishedAt)}</span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+const formatFollows = (value?: number | null) => {
+  if (typeof value !== 'number') return ''
+  if (value >= 1_000_000) return `${(value / 1_000_000).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} tr`
+  if (value >= 1_000) return `${(value / 1_000).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} N`
+  return value.toLocaleString('vi-VN')
+}
+
+const TOP_TABS = [
+  { id: 'week', label: 'Top tuần', href: '/titles/top-week', note: 'Theo dõi nhiều nhất trong các truyện có chương mới 7 ngày qua (MangaDex)' },
+  { id: 'month', label: 'Top tháng', href: '/titles/top-month', note: 'Theo dõi nhiều nhất trong các truyện có chương mới 30 ngày qua (MangaDex)' },
+  { id: 'all', label: 'Mọi lúc', href: '/titles/recommended', note: 'Theo dõi nhiều nhất trên MangaDex từ trước tới nay' },
+] as const
+
+// Đợt 6B: cột bảng xếp hạng kiểu "Top Tháng / Tuần / Ngày" của NetTruyen.
+function TopRanking({ top }: { top: TopLists }) {
+  const [tab, setTab] = useState<(typeof TOP_TABS)[number]['id']>('week')
+  const current = TOP_TABS.find((item) => item.id === tab) ?? TOP_TABS[0]
+  const list = top[tab]
+  return (
+    <section aria-labelledby="top-ranking-title" className="rounded-xl border border-line bg-surface">
+      <h2 id="top-ranking-title" className="sr-only">Bảng xếp hạng</h2>
+      <div role="tablist" aria-label="Bảng xếp hạng" className="grid grid-cols-3 border-b border-line">
+        {TOP_TABS.map((item) => <button key={item.id} type="button" role="tab" aria-selected={tab === item.id} onClick={() => setTab(item.id)} className={`py-3 text-sm font-bold ${tab === item.id ? 'border-b-2 border-accent text-accent-fg' : 'text-muted hover:text-ink'}`}>{item.label}</button>)}
+      </div>
+      <p className="px-4 pt-3 text-[11.5px] leading-snug text-muted-2">{current.note}</p>
+      <ol className="p-2">
+        {list.length === 0 && <li className="px-2 py-6 text-center text-sm text-muted">Chưa có dữ liệu.</li>}
+        {list.map((item, index) => (
+          <li key={item.id}>
+            <Link href={`/manga/${item.id}`} className="flex items-center gap-3 rounded-lg px-2 py-2 hover:bg-surface-2">
+              <span className={`w-7 shrink-0 text-center text-lg font-black tabular-nums ${index === 0 ? 'text-[#e0a100]' : index === 1 ? 'text-[#8a94a6]' : index === 2 ? 'text-[#c0703a]' : 'text-muted-2'}`}>{String(index + 1).padStart(2, '0')}</span>
+              <span className="h-14 w-10 shrink-0 overflow-hidden rounded bg-chip"><Cover item={item} /></span>
+              <span className="min-w-0 flex-1">
+                <span className="line-clamp-2 text-sm font-semibold text-ink">{item.title}</span>
+                {typeof item.follows === 'number' && <span className="mt-0.5 block text-xs text-muted">{formatFollows(item.follows)} theo dõi{typeof item.rating === 'number' ? ` · ★ ${item.rating.toLocaleString('vi-VN')}` : ''}</span>}
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ol>
+      <Link href={current.href} className="flex items-center justify-center gap-1 border-t border-line py-3 text-sm font-semibold text-accent-fg hover:text-accent-strong-fg">Xem cả bảng <ArrowRight className="h-4 w-4" /></Link>
+    </section>
   )
 }
 
@@ -89,10 +153,15 @@ function HomeSkeleton() {
   )
 }
 
-const GRID = 'grid grid-cols-2 gap-x-3.5 gap-y-5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6'
+// Đợt 6B: trang chủ chia 2 cột từ màn hình rộng (≥1280 px): lưới truyện bên trái, bảng xếp hạng bên phải.
+// Lưới 5 cột, 15 truyện; điện thoại 2 cột thì ẩn truyện thứ 15 cho chẵn hàng.
+const GRID = 'grid grid-cols-2 gap-x-3.5 gap-y-5 sm:grid-cols-3 md:grid-cols-5 [&>*:nth-child(15)]:max-sm:hidden'
+const HOME_GRID_COUNT = 15
 
 export default function MangaDexHome() {
   const [sections, setSections] = useState<Sections>(emptySections)
+  const [top, setTop] = useState<TopLists>(emptyTop)
+  const [recentChapters, setRecentChapters] = useState<Record<string, RecentChapter[]>>({})
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const loadedOnce = useRef(false)
@@ -105,7 +174,17 @@ export default function MangaDexHome() {
       const response = await fetch('/api/mangadex?action=home')
       const data = await response.json()
       if (!response.ok) throw new Error(data.error || 'Không lấy được dữ liệu MangaDex')
-      setSections(data.sections || { ...emptySections, recommended: data.manga || [] })
+      const nextSections: Sections = data.sections || { ...emptySections, recommended: data.manga || [] }
+      setSections(nextSections)
+      setTop(data.top || emptyTop)
+      // Lấy 3 chương mới của từng truyện sau khi trang đã hiện (không chặn trang chủ).
+      const ids = nextSections.latest.slice(0, HOME_GRID_COUNT).map((item) => item.id).filter(Boolean)
+      if (ids.length > 0) {
+        void fetch(`/api/mangadex?action=recent-chapters&ids=${ids.join(',')}`)
+          .then((result) => (result.ok ? result.json() : null))
+          .then((value) => { if (value?.chapters) setRecentChapters(value.chapters) })
+          .catch(() => undefined)
+      }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Không lấy được dữ liệu MangaDex')
     } finally {
@@ -139,17 +218,25 @@ export default function MangaDexHome() {
             </div>
           </section>}
 
-          <section className="mt-8">
-            <SectionTitle href="/titles/latest">Chương mới cập nhật</SectionTitle>
-            <div className={GRID}>{sections.latest.slice(0, 12).map((item, index) => <MangaTile key={`${item.chapterId || item.id}-${index}`} item={item} badge={timeAgo(item.publishedAt) || undefined} showChapter />)}</div>
-            <MoreButton href="/titles/latest">Xem thêm truyện mới cập nhật</MoreButton>
-          </section>
+          <div className="mt-8 grid gap-x-8 gap-y-10 xl:grid-cols-[minmax(0,1fr)_320px]">
+            <div className="min-w-0">
+              <section>
+                <SectionTitle href="/titles/latest">Chương mới cập nhật</SectionTitle>
+                <div className={GRID}>{sections.latest.slice(0, HOME_GRID_COUNT).map((item, index) => <MangaTile key={`${item.chapterId || item.id}-${index}`} item={{ ...item, recentChapters: recentChapters[item.id] ?? item.recentChapters }} badge={timeAgo(item.publishedAt) || undefined} showChapter />)}</div>
+                <MoreButton href="/titles/latest">Xem thêm truyện mới cập nhật</MoreButton>
+              </section>
 
-          <section className="mt-10">
-            <SectionTitle href="/titles/recommended">Đề xuất cho bạn</SectionTitle>
-            <div className={GRID}>{sections.recommended.slice(0, 12).map((item) => <MangaTile key={item.id} item={item} />)}</div>
-            <MoreButton href="/titles/recommended">Xem thêm đề xuất</MoreButton>
-          </section>
+              {/* Dưới 1280 px: bảng xếp hạng nằm giữa hai lưới truyện. */}
+              <div className="mt-10 xl:hidden"><TopRanking top={top} /></div>
+
+              <section className="mt-10">
+                <SectionTitle href="/titles/recommended">Đề xuất cho bạn</SectionTitle>
+                <div className={GRID}>{sections.recommended.slice(0, HOME_GRID_COUNT).map((item) => <MangaTile key={item.id} item={item} />)}</div>
+                <MoreButton href="/titles/recommended">Xem thêm đề xuất</MoreButton>
+              </section>
+            </div>
+            <aside className="hidden xl:block"><TopRanking top={top} /></aside>
+          </div>
         </>}
       </div>
     </main>

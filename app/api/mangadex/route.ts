@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { genreBySlug } from '@/lib/genres'
 
 const API = 'https://api.mangadex.org'
 const headers = { Accept: 'application/json', 'User-Agent': 'Readora/1.0' }
@@ -102,6 +103,33 @@ const chapterLanguageRank = (language: string | null) => {
   return index === -1 ? CHAPTER_LANGUAGE_PRIORITY.length : index
 }
 
+// Đợt 6B: MangaDex không có lượt xem theo tuần/tháng. Top tuần/tháng = truyện có cập nhật
+// (updatedAt của truyện, đổi khi có chương mới) trong 7/30 ngày qua, xếp theo lượt theo dõi.
+const sinceDays = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString().slice(0, 19)
+const rankingFilter = (category: string): Array<[string, string]> => {
+  if (category === 'top-week') return [['updatedAtSince', sinceDays(7)]]
+  if (category === 'top-month') return [['updatedAtSince', sinceDays(30)]]
+  return []
+}
+
+// Lượt theo dõi + điểm đánh giá của nhiều truyện trong một lần gọi (/statistics/manga).
+const fetchStatistics = async (ids: string[]) => {
+  const stats = new Map<string, { follows: number | null; rating: number | null }>()
+  if (ids.length === 0) return stats
+  const search = new URLSearchParams()
+  ids.forEach((id) => search.append('manga[]', id))
+  try {
+    const response = await fetchJsonWithRetry(`${API}/statistics/manga?${search}`)
+    for (const [id, value] of Object.entries<{ follows?: number; rating?: { average?: number | null; bayesian?: number | null } }>(response.statistics || {})) {
+      const rating = value?.rating?.bayesian ?? value?.rating?.average
+      stats.set(id, { follows: typeof value?.follows === 'number' ? value.follows : null, rating: typeof rating === 'number' ? Math.round(rating * 100) / 100 : null })
+    }
+  } catch (error) {
+    console.warn('[MangaDex API] không lấy được thống kê:', error instanceof Error ? error.message : error)
+  }
+  return stats
+}
+
 export async function GET(request: NextRequest) {
   try {
     const params = request.nextUrl.searchParams
@@ -159,9 +187,10 @@ export async function GET(request: NextRequest) {
       const response = await fetchJsonWithRetry(`${API}/manga?${search}`)
       return (response.data || []).map((item: any) => normalizeManga(item))
     }
-    const fetchPagedList = async (order: string, page: number, limit = 24, includeAllContentRatings = false, originalLanguages: string[] = []) => {
+    const fetchPagedList = async (order: string, page: number, limit = 24, includeAllContentRatings = false, originalLanguages: string[] = [], extra: Array<[string, string]> = []) => {
       const search = new URLSearchParams({ limit: String(limit), offset: String(page * limit), 'includes[]': 'cover_art' })
       originalLanguages.forEach((language) => search.append('originalLanguage[]', language))
+      extra.forEach(([key, value]) => search.append(key, value))
       search.set(`order[${order}]`, 'desc')
       if (!includeAllContentRatings) {
         search.append('contentRating[]', 'safe')
@@ -193,16 +222,67 @@ export async function GET(request: NextRequest) {
         manga: 'latestUploadedChapter',
         manhwa: 'latestUploadedChapter',
         manhua: 'latestUploadedChapter',
+        // Đợt 6B: bảng xếp hạng (xem RANKINGS trong lib/genres.ts).
+        'top-week': 'followedCount',
+        'top-month': 'followedCount',
+        'top-rated': 'rating',
       }
       const categoryOrigins: Record<string, string[]> = { manga: ['ja'], manhwa: ['ko'], manhua: ['zh', 'zh-hk'] }
       const order = category ? categoryOrders[category] : undefined
-      if (!order) return NextResponse.json({ error: 'Danh má»¥c MangaDex khÃ´ng há»£p lá»‡' }, { status: 400 })
+      if (!order) return NextResponse.json({ error: 'Danh mục MangaDex không hợp lệ' }, { status: 400 })
       const requestedPage = Math.max(0, Number.parseInt(params.get('page') || '0', 10) || 0)
-      const page = Math.min(requestedPage, CATEGORY_PAGE_COUNT - 1)
-      const result = await fetchPagedList(order, page, 24, false, categoryOrigins[category || ''] || [])
+      const extra = rankingFilter(category || '')
       const pageSize = 24
-      const total = Math.min(result.total ?? CATEGORY_PAGE_COUNT * pageSize, CATEGORY_PAGE_COUNT * pageSize)
-      return NextResponse.json({ ...result, total, hasNextPage: page + 1 < CATEGORY_PAGE_COUNT && result.hasNextPage, category, page, pageSize, pageCount: CATEGORY_PAGE_COUNT }, { headers: publicCacheHeaders(300) })
+      // Danh mục có lọc thì số trang tính theo tổng thật; danh mục cũ giữ 313 trang như trước.
+      const limitPages = (total: number | null) => extra.length > 0 && total ? Math.min(CATEGORY_PAGE_COUNT, Math.max(1, Math.ceil(total / pageSize))) : CATEGORY_PAGE_COUNT
+      const page = Math.min(requestedPage, CATEGORY_PAGE_COUNT - 1)
+      const result = await fetchPagedList(order, page, pageSize, false, categoryOrigins[category || ''] || [], extra)
+      const pageCount = limitPages(result.total)
+      const total = Math.min(result.total ?? CATEGORY_PAGE_COUNT * pageSize, pageCount * pageSize)
+      return NextResponse.json({ ...result, total, hasNextPage: page + 1 < pageCount && result.hasNextPage, category, page, pageSize, pageCount }, { headers: publicCacheHeaders(300) })
+    }
+    // Đợt 6B: 3 chương mới nhất của từng truyện (ô truyện trang chủ). Gọi sau khi trang chủ đã hiện,
+    // tối đa 18 truyện, 3 yêu cầu song song để không vượt giới hạn ~5 yêu cầu/giây của MangaDex.
+    if (action === 'recent-chapters') {
+      const ids = (params.get('ids') || '').split(',').filter((id) => /^[0-9a-f-]{36}$/i.test(id)).slice(0, 18)
+      const result: Record<string, Array<{ id: string; chapter: string; publishedAt: string | null; language: string | null }>> = {}
+      for (let start = 0; start < ids.length; start += 3) {
+        await Promise.all(ids.slice(start, start + 3).map(async (id) => {
+          try {
+            const feed = new URLSearchParams({ limit: '20', 'order[readableAt]': 'desc' })
+            feed.append('contentRating[]', 'safe')
+            feed.append('contentRating[]', 'suggestive')
+            feed.append('contentRating[]', 'erotica')
+            const response = await fetchJsonWithRetry(`${API}/manga/${id}/feed?${feed}`)
+            const list: typeof result[string] = []
+            for (const chapter of response.data || []) {
+              if (chapter.attributes?.externalUrl || !(chapter.attributes?.pages > 0)) continue
+              const number = chapter.attributes?.chapter || 'Oneshot'
+              if (list.some((item) => item.chapter === number)) continue
+              list.push({ id: chapter.id, chapter: number, publishedAt: chapter.attributes?.readableAt || chapter.attributes?.publishAt || null, language: chapter.attributes?.translatedLanguage || null })
+              if (list.length === 3) break
+            }
+            result[id] = list
+          } catch {
+            result[id] = []
+          }
+        }))
+      }
+      return NextResponse.json({ chapters: result }, { headers: publicCacheHeaders(600) })
+    }
+    // Đợt 6B: trang thể loại /the-loai/[slug]: lọc theo thẻ MangaDex hoặc đối tượng độc giả.
+    if (action === 'genre') {
+      const genre = genreBySlug(params.get('slug') || '')
+      if (!genre) return NextResponse.json({ error: 'Không có thể loại này' }, { status: 400 })
+      const sort = params.get('sort') === 'popular' ? 'followedCount' : 'latestUploadedChapter'
+      const pageSize = 24
+      const page = Math.min(Math.max(0, Number.parseInt(params.get('page') || '0', 10) || 0), CATEGORY_PAGE_COUNT - 1)
+      const extra: Array<[string, string]> = genre.tagId
+        ? [['includedTags[]', genre.tagId]]
+        : [['publicationDemographic[]', genre.demographic as string]]
+      const result = await fetchPagedList(sort, page, pageSize, false, [], extra)
+      const pageCount = result.total ? Math.min(CATEGORY_PAGE_COUNT, Math.max(1, Math.ceil(result.total / pageSize))) : page + (result.hasNextPage ? 2 : 1)
+      return NextResponse.json({ ...result, hasNextPage: page + 1 < pageCount && result.hasNextPage, genre, page, pageSize, pageCount }, { headers: publicCacheHeaders(300) })
     }
     const fetchLatestUpdates = async () => {
       const search = new URLSearchParams({
@@ -246,13 +326,23 @@ export async function GET(request: NextRequest) {
         }
       }
       const latestByManga = new Map<string, any>()
+      // Đợt 6B: mỗi truyện giữ tối đa 3 chương mới (khác số chương) để ô truyện hiện 3 dòng như NetTruyen.
+      const recentByManga = new Map<string, Array<{ id: string; chapter: string; publishedAt: string | null; language: string | null }>>()
       for (const chapter of response.data || []) {
         const mangaId = chapter.relationships?.find((relation: any) => relation.type === 'manga')?.id
-        if (mangaId && !latestByManga.has(mangaId)) latestByManga.set(mangaId, chapter)
+        if (!mangaId) continue
+        if (!latestByManga.has(mangaId)) latestByManga.set(mangaId, chapter)
+        const list = recentByManga.get(mangaId) ?? []
+        const number = chapter.attributes?.chapter || 'Oneshot'
+        if (list.length < 3 && !list.some((item) => item.chapter === number)) {
+          list.push({ id: chapter.id, chapter: number, publishedAt: chapter.attributes?.publishAt || null, language: chapter.attributes?.translatedLanguage || null })
+        }
+        recentByManga.set(mangaId, list)
       }
       return Array.from(latestByManga.values())
         .map((chapter: any) => normalizeLatestChapter(chapter, includedById, coverByManga))
         .filter((item: any) => item.id)
+        .map((item: ReturnType<typeof normalizeLatestChapter>) => ({ ...item, recentChapters: recentByManga.get(item.id) ?? [] }))
         .slice(0, 18)
     }
     const fetchPopularNewTitles = async () => {
@@ -270,16 +360,28 @@ export async function GET(request: NextRequest) {
       const includedById = new Map<string, any>((response.included || []).map((item: any) => [item.id, item] as [string, any]))
       return (response.data || []).map((item: any) => normalizeManga(item, includedById, 512))
     }
-    const [popularNew, recommended, latest, recentlyAdded, recentlyUpdated] = await Promise.all([
+    // Đợt 6B: cột Top trên trang chủ (10 truyện mỗi bảng, kèm lượt theo dõi).
+    const fetchTop = async (category: 'top-week' | 'top-month' | 'all') => {
+      const result = await fetchPagedList('followedCount', 0, 10, false, [], category === 'all' ? [] : rankingFilter(category))
+      return result.manga
+    }
+    const [popularNew, recommended, latest, recentlyAdded, recentlyUpdated, topWeek, topMonth, topAll] = await Promise.all([
       fetchPopularNewTitles(),
       fetchList('followedCount', 18, undefined, true),
       fetchLatestUpdates(),
       fetchList('createdAt', 18),
       fetchList('updatedAt', 18),
+      fetchTop('top-week').catch(() => []),
+      fetchTop('top-month').catch(() => []),
+      fetchTop('all').catch(() => []),
     ])
+    const topIds = Array.from(new Set([...topWeek, ...topMonth, ...topAll].map((item: { id: string }) => item.id)))
+    const stats = await fetchStatistics(topIds)
+    const withStats = (list: Array<ReturnType<typeof normalizeManga>>) => list.map((item) => ({ ...item, follows: stats.get(item.id)?.follows ?? null, rating: stats.get(item.id)?.rating ?? null }))
     return NextResponse.json({
       manga: recommended,
       sections: { popularNew, recommended, latest, recentlyAdded, selfPublished: [], recentlyUpdated },
+      top: { week: withStats(topWeek), month: withStats(topMonth), all: withStats(topAll) },
     }, {
       headers: publicCacheHeaders(300),
     })

@@ -5,6 +5,7 @@ import { ArrowLeft } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { MangaTile, type MangaCard } from './MangaDexHome'
 import ReadoraHeader from './ReadoraHeaderWithSources'
+import { genreBySlug } from '@/lib/genres'
 
 const categoryInfo: Record<string, { title: string; description: string }> = {
   latest: { title: 'Chương mới cập nhật', description: 'Những truyện có chương mới được cập nhật gần đây.' },
@@ -16,27 +17,39 @@ const categoryInfo: Record<string, { title: string; description: string }> = {
   manga: { title: 'Manga', description: 'Truyện tranh gốc Nhật Bản, xếp theo chương mới nhất.' },
   manhwa: { title: 'Manhwa', description: 'Truyện tranh gốc Hàn Quốc, xếp theo chương mới nhất.' },
   manhua: { title: 'Manhua', description: 'Truyện tranh gốc Trung Quốc, xếp theo chương mới nhất.' },
+  // Đợt 6B: bảng xếp hạng.
+  'top-week': { title: 'Top tuần', description: 'Truyện được theo dõi nhiều nhất trên MangaDex trong số truyện có chương mới 7 ngày qua.' },
+  'top-month': { title: 'Top tháng', description: 'Truyện được theo dõi nhiều nhất trên MangaDex trong số truyện có chương mới 30 ngày qua.' },
+  'top-rated': { title: 'Đánh giá cao', description: 'Truyện có điểm đánh giá cao nhất trên MangaDex.' },
 }
 
-export default function MangaDexCategoryPage({ category }: { category: string }) {
+// Đợt 6B: cùng khung trang cho /titles/[category] và /the-loai/[slug] (genreSlug + sort).
+export default function MangaDexCategoryPage({ category, genreSlug }: { category: string; genreSlug?: string }) {
   const [items, setItems] = useState<MangaCard[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [page, setPage] = useState(0)
   const [pageCount, setPageCount] = useState(313)
   const pageSize = 24
-  const info = categoryInfo[category] || { title: 'Danh mục truyện', description: '' }
+  const genre = genreSlug ? genreBySlug(genreSlug) : undefined
+  const [sort, setSort] = useState<'latest' | 'popular'>('latest')
+  const info = genre
+    ? { title: genre.name, description: genre.group === 'doi-tuong' ? `Truyện dành cho đối tượng ${genre.name} trên MangaDex.` : `Truyện thể loại ${genre.name} trên MangaDex.` }
+    : categoryInfo[category] || { title: 'Danh mục truyện', description: '' }
 
   useEffect(() => {
     setPage(0)
-  }, [category])
+  }, [category, genreSlug, sort])
 
   useEffect(() => {
     let cancelled = false
     window.scrollTo({ top: 0, left: 0, behavior: 'auto' })
     setLoading(true)
     setError('')
-    void fetch(`/api/mangadex?action=category&category=${encodeURIComponent(category)}&page=${page}`, { cache: 'no-store' })
+    const url = genreSlug
+      ? `/api/mangadex?action=genre&slug=${encodeURIComponent(genreSlug)}&sort=${sort}&page=${page}`
+      : `/api/mangadex?action=category&category=${encodeURIComponent(category)}&page=${page}`
+    void fetch(url, { cache: 'no-store' })
       .then(async (response) => {
         const data = await response.json()
         if (!response.ok) throw new Error(data.error || 'Không lấy được danh sách truyện')
@@ -53,7 +66,7 @@ export default function MangaDexCategoryPage({ category }: { category: string })
     return () => {
       cancelled = true
     }
-  }, [category, page])
+  }, [category, genreSlug, sort, page])
 
   const visiblePages = Array.from({ length: pageCount }, (_, index) => index)
     .filter((index) => index === 0 || index === pageCount - 1 || Math.abs(index - page) <= 2)
@@ -72,6 +85,10 @@ export default function MangaDexCategoryPage({ category }: { category: string })
             <ArrowLeft className="h-4 w-4" /> Trang chủ
           </Link>
         </div>
+
+        {genre && <div role="tablist" aria-label="Sắp xếp" className="mt-6 inline-flex rounded-lg border border-line bg-surface p-1">
+          {([['latest', 'Mới cập nhật'], ['popular', 'Theo dõi nhiều']] as const).map(([value, label]) => <button key={value} type="button" role="tab" aria-selected={sort === value} onClick={() => setSort(value)} className={`rounded-md px-3 py-1.5 text-sm font-semibold ${sort === value ? 'bg-accent text-white' : 'text-ink-soft hover:text-ink'}`}>{label}</button>)}
+        </div>}
 
         {loading && <div className="py-24 text-center text-ink-soft">Đang tải danh sách truyện...</div>}
         {error && <div className="mt-8 rounded-lg border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/40 p-4 text-red-800 dark:text-red-200">{error}</div>}

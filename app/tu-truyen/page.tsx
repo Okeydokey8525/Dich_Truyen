@@ -25,7 +25,7 @@ export default function LibraryPage() {
           <p className="mt-2 max-w-2xl text-sm text-ink-soft">Lưu trên trình duyệt của máy này, không cần tài khoản. Đổi máy, đổi trình duyệt hoặc xóa dữ liệu trình duyệt thì tủ truyện sẽ trống.</p>
         </section>
 
-        <section className="mt-10">
+        <section id="lich-su" className="mt-10 scroll-mt-32">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-2xl font-bold">Đang đọc <span className="text-base font-semibold text-muted">({history.length})</span></h2>
             {history.length > 0 && <button type="button" onClick={confirmClear} className="rounded-lg border border-line-strong bg-surface px-3 py-1.5 text-sm text-ink-soft hover:border-red-400 hover:text-red-700">Xóa lịch sử</button>}
@@ -35,7 +35,7 @@ export default function LibraryPage() {
             : <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{history.map((entry) => <HistoryCard key={entry.mangaId} entry={entry} removable />)}</div>}
         </section>
 
-        <section className="mt-12">
+        <section id="theo-doi" className="mt-12 scroll-mt-32">
           <h2 className="mb-4 text-2xl font-bold">Đang theo dõi <span className="text-base font-semibold text-muted">({follows.length})</span></h2>
           {follows.length === 0
             ? <p className="rounded-lg border border-line bg-surface p-5 text-sm text-ink-soft">Chưa theo dõi truyện nào. Bấm “Theo dõi” ở trang truyện để thêm vào đây.</p>

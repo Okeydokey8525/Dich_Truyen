@@ -2,9 +2,10 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { Bookmark, Heart, Search, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { Bookmark, ChevronDown, Heart, Search, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { trackEvent } from '@/lib/analytics'
+import { GENRE_GROUPS, GENRES, RANKINGS } from '@/lib/genres'
 import { plainDescription } from '@/lib/viLabels'
 import ThemeToggle from './ThemeToggle'
 
@@ -12,14 +13,19 @@ type Suggestion = { id: string; title: string; description: string; cover: strin
 
 // Đợt 5C (mẫu C): đầu trang trắng + thanh danh mục tím, rộng hết màn hình.
 // Trang dùng header này đặt nó NGOÀI khung max-w của trang.
-export const MENU_LINKS = [
+// Đợt 6B: thêm "Thể loại ▾", "Xếp hạng ▾" (mở bảng ngay dưới thanh tím), Lịch sử, Theo dõi.
+// "Đề xuất" và "Truyện mới thêm" chuyển vào Xếp hạng.
+type MenuId = 'genre' | 'rank'
+export const MENU_LINKS: Array<{ href: string; label: string } | { menu: MenuId; label: string }> = [
   { href: '/', label: 'Trang chủ' },
+  { menu: 'genre', label: 'Thể loại' },
+  { menu: 'rank', label: 'Xếp hạng' },
   { href: '/titles/latest', label: 'Chương mới' },
-  { href: '/titles/recommended', label: 'Đề xuất' },
-  { href: '/titles/recent', label: 'Truyện mới thêm' },
   { href: '/titles/manga', label: 'Manga' },
   { href: '/titles/manhwa', label: 'Manhwa' },
   { href: '/titles/manhua', label: 'Manhua' },
+  { href: '/tu-truyen#lich-su', label: 'Lịch sử' },
+  { href: '/tu-truyen#theo-doi', label: 'Theo dõi' },
   { href: '/sources', label: 'Nguồn truyện' },
   { href: '/about', label: 'Giới thiệu' },
 ]
@@ -49,7 +55,28 @@ export default function ReadoraHeaderWithSources({ initialQuery = '', onQueryCha
 
   const updateQuery = (value: string) => { setQuery(value); onQueryChange?.(value) }
   const search = () => { if (!query.trim()) return; trackEvent('search_submit'); window.location.href = `/search?q=${encodeURIComponent(query.trim())}` }
-  const isActive = (href: string) => (href === '/' ? pathname === '/' : pathname === href || pathname.startsWith(`${href}/`))
+  const isActive = (href: string) => {
+    const path = href.split('#')[0]
+    if (href.includes('#')) return false
+    return path === '/' ? pathname === '/' : pathname === path || pathname.startsWith(`${path}/`)
+  }
+  const isMenuActive = (menu: MenuId) => menu === 'genre'
+    ? pathname.startsWith('/the-loai/')
+    : RANKINGS.some((item) => pathname === item.href)
+
+  // Đóng bảng thả xuống khi bấm ra ngoài, bấm Esc hoặc chuyển trang.
+  const [openMenu, setOpenMenu] = useState<MenuId | null>(null)
+  const navRef = useRef<HTMLElement>(null)
+  const [menuPath, setMenuPath] = useState(pathname)
+  if (menuPath !== pathname) { setMenuPath(pathname); setOpenMenu(null) }
+  useEffect(() => {
+    if (!openMenu) return
+    const onPointer = (event: PointerEvent) => { if (!navRef.current?.contains(event.target as Node)) setOpenMenu(null) }
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpenMenu(null) }
+    document.addEventListener('pointerdown', onPointer)
+    document.addEventListener('keydown', onKey)
+    return () => { document.removeEventListener('pointerdown', onPointer); document.removeEventListener('keydown', onKey) }
+  }, [openMenu])
 
   return <header className={`${sticky ? 'relative z-30 sm:sticky sm:top-0' : 'relative z-30'} w-full border-b border-line bg-surface text-ink`}>
     <div className="mx-auto flex w-full max-w-[1440px] flex-wrap items-center gap-x-2 gap-y-2.5 px-4 py-2.5 sm:flex-nowrap sm:gap-5 sm:px-8 sm:py-3">
@@ -74,10 +101,30 @@ export default function ReadoraHeaderWithSources({ initialQuery = '', onQueryCha
         <Link href="/support" aria-label="Ủng hộ" className="flex h-10 w-10 items-center justify-center rounded-lg border border-line-strong text-sm font-semibold text-ink hover:bg-surface-2 sm:w-auto sm:px-3"><Heart className="h-[18px] w-[18px] sm:hidden" aria-hidden /><span className="hidden sm:inline">Ủng hộ</span></Link>
       </div>
     </div>
-    <nav aria-label="Danh mục" className="bg-accent">
+    <nav ref={navRef} aria-label="Danh mục" className="relative bg-accent">
       <div className="mx-auto flex w-full max-w-[1440px] gap-0.5 overflow-x-auto whitespace-nowrap px-2 text-sm font-semibold sm:px-6 [scrollbar-width:none]">
-        {MENU_LINKS.map((link) => <Link key={link.href} href={link.href} aria-current={isActive(link.href) ? 'page' : undefined} className={`px-3 py-3 text-white ${isActive(link.href) ? 'bg-accent-strong' : 'hover:bg-[#5850d8]'}`}>{link.label}</Link>)}
+        {MENU_LINKS.map((link) => 'menu' in link
+          ? <button key={link.menu} type="button" aria-expanded={openMenu === link.menu} aria-controls={`menu-${link.menu}`} onClick={() => setOpenMenu((current) => (current === link.menu ? null : link.menu))}
+              className={`flex items-center gap-1 px-3 py-3 text-white ${openMenu === link.menu || isMenuActive(link.menu) ? 'bg-accent-strong' : 'hover:bg-[#5850d8]'}`}>
+              {link.label}<ChevronDown className={`h-4 w-4 transition ${openMenu === link.menu ? 'rotate-180' : ''}`} aria-hidden />
+            </button>
+          : <Link key={link.href} href={link.href} aria-current={isActive(link.href) ? 'page' : undefined} className={`px-3 py-3 text-white ${isActive(link.href) ? 'bg-accent-strong' : 'hover:bg-[#5850d8]'}`}>{link.label}</Link>)}
       </div>
+      {/* Bảng thả xuống nằm ngoài dải cuộn ngang để không bị cắt trên điện thoại. */}
+      {openMenu && <div id={`menu-${openMenu}`} className="absolute inset-x-0 top-full z-40 border-b border-line bg-surface text-ink shadow-xl">
+        <div className="mx-auto max-h-[70vh] w-full max-w-[1440px] overflow-y-auto px-4 py-4 sm:px-8">
+          {openMenu === 'genre' ? GENRE_GROUPS.map((group) => (
+            <div key={group.id} className="mb-4 last:mb-0">
+              <p className="mb-2 text-xs font-bold uppercase tracking-wider text-muted-2">{group.label}</p>
+              <div className="grid grid-cols-2 gap-1 sm:grid-cols-4 lg:grid-cols-6">
+                {GENRES.filter((genre) => genre.group === group.id).map((genre) => <Link key={genre.slug} href={`/the-loai/${genre.slug}`} onClick={() => setOpenMenu(null)} aria-current={pathname === `/the-loai/${genre.slug}` ? 'page' : undefined} className="truncate rounded-md px-2 py-1.5 text-sm hover:bg-surface-2 hover:text-accent-fg aria-[current=page]:font-bold aria-[current=page]:text-accent-fg">{genre.name}</Link>)}
+              </div>
+            </div>
+          )) : <div className="grid grid-cols-2 gap-1 sm:grid-cols-3 lg:grid-cols-6">
+            {RANKINGS.map((item) => <Link key={item.href} href={item.href} onClick={() => setOpenMenu(null)} aria-current={pathname === item.href ? 'page' : undefined} className="rounded-md px-2 py-2 text-sm font-semibold hover:bg-surface-2 hover:text-accent-fg aria-[current=page]:text-accent-fg">{item.label}</Link>)}
+          </div>}
+        </div>
+      </div>}
     </nav>
   </header>
 }
