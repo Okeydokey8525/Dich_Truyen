@@ -555,3 +555,16 @@ Lương gửi ảnh truyện 4 khung "Guardian Tales – Kanterbury Days!" ch.24
 - Lượt 1 lấy mảng "≥ 60 % trong khung chữ gộp": khung OCR rộng hơn chữ (phần trống dưới lời dẫn) nên vẫn xóa nhầm mẩu vạch tốc độ thành đốm trắng; lượt 2 đổi sang vùng dòng chữ Lens.
 - Đo (local, đếm khung chữ nền phức tạp): truyện yêu tinh "Dwarf no Saikyou Kenshi…" ch.1: trước 50/51 tô cả khung, nay 50 tách nét + 1 theo màu, 0 tô cả khung. Yāo Shén Jì ch.1: 49 tách nét + 5 theo màu (trước 49 tô cả khung) — hai khung dẫn truyện bo tròn giữ được viền. Truyện 4 khung ch.24: 12 tách nét. Agyeogui Ending ch.64: 6 tách nét + 2 theo màu, ảnh gần như không đổi. Số ô dịch không đổi (29, 41, 10), 0 cặp đè nhau. `tsc`, lint `textEraser.ts` sạch.
 - Còn: chữ gốc dính vào viền bong bóng (truyện 4 khung, mép trái "I ASKED YOU…") bị coi là nét vẽ nên còn sót mẩu nét; chữ đen viền trắng trên vạch tốc độ để lại viền trắng (giống kiểu chữ gốc, chữ dịch nằm trên đó).
+
+## 12/12/2026 – Đợt 8C: không dịch tiêu đề, chữ hiệu ứng, chữ trang bìa
+
+Ảnh Lương gửi: tiêu đề "BY THE BOOK", dòng "READ RIGHT TO LEFT", tiếng cười "HEH HEH", "YEH YEH" ở truyện 4 khung bị dịch và phủ mảng mờ; trang bìa truyện yêu tinh có câu giới thiệu xếp dọc bị phủ ô dịch nằm ngang.
+
+- Sửa trong `components/sfxFilter.ts` (`classifyNonDialogue`), không đổi chỗ gọi:
+  - Thêm mẫu: dòng hướng dẫn đọc ("READ RIGHT TO LEFT", "left to right"…), dòng bản quyền ("©", "All rights reserved").
+  - Thán từ/tiếng cười một đến ba chữ (heh, hehe, yeh, hmm, huh, ugh…) tính là tượng thanh yếu → chỉ bỏ khi nằm trên hình (vòng quanh chữ không phải nền phẳng); có dấu hỏi ("HUH...?") thì giữ vì là câu hỏi lại.
+  - Lý do mới `tieu-de`: chữ to bất thường, ≤ 6 từ, không có ! ?, tâm nằm ở 15 % trên cùng trang.
+  - Lý do mới `trang-bia`: trang có tổng ≥ 5 chữ Nhật/Hàn/Trung với dòng dày > 6 % bề rộng (tên truyện vẽ to, Lens có thể tách thành nhiều đoạn ngắn) → chữ Latin trên trang đó nằm đè lên hình thì bỏ. Lens không trả góc xoay của dòng chữ, nên chữ xoay dọc trên bìa được nhận ra theo trang bìa chứ không theo hướng chữ.
+- Lượt 1: "HUH...?" trong ORV và truyện yêu tinh bị bỏ nhầm → thêm điều kiện dấu hỏi. Bìa thứ hai của truyện yêu tinh (tên truyện bị tách "ドゥーフの", "最強拳力") chưa được nhận là bìa → đổi sang cộng dồn số chữ.
+- Đo (local): truyện 4 khung ch.24: 18 → 11 đoạn gửi dịch, 10 → 7 ô dịch (bỏ tiêu đề, READ RIGHT TO LEFT, 3 × YEH, HMM; HEH HEH nằm chung với tiêu đề). Truyện yêu tinh ch.1: bỏ 2 câu giới thiệu trên bìa, "HUH...?" giữ. ORV 16 ô, Agyeogui Ending 41, Demon 15, Yāo Shén Jì 29 (bỏ thêm tên truyện tiếng Anh trên bìa) — số ô dịch không đổi ngoài các chữ kể trên, 0 cặp đè nhau. Bộ thử chữ cũ 31/31 và 20/20 đúng, `tsc` và lint sạch.
+- Còn: "¡READ IT ALL NIGHT!" vẽ trên tranh truyện 4 khung vẫn dịch (là câu có nghĩa); chữ chú thích trên tranh vẫn dịch theo mặc định. Không cần đổi khóa cache trang: bộ lọc chạy lại trên máy khi đọc từ cache.

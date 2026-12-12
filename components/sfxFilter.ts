@@ -5,11 +5,13 @@ import type { SelectionRect } from '@/components/types'
 // - chữ vẽ (hiệu ứng) bằng chữ Nhật/Hàn/Trung còn sót trong chương tiếng Anh/Việt;
 // - từ tượng thanh (ドン, 쾅, 轰, BOOM…) khi không nằm trên nền phẳng như trong bong bóng
 //   hoặc khi chữ to hơn hẳn chữ thoại;
-// - chữ ngắn, rất to, nằm trên hình vẽ.
+// - chữ ngắn, rất to, nằm trên hình vẽ;
+// - (đợt 8C) dòng hướng dẫn đọc ("READ RIGHT TO LEFT"), tiếng cười/thán từ một chữ ngoài bong bóng
+//   ("HEH HEH", "YEH", "HMM"), tên truyện/tên chương to ở đầu trang, chữ Latin đè trên hình ở trang bìa.
 // Nguyên tắc an toàn: chữ nằm trên nền phẳng với cỡ chữ bình thường (trong bong bóng, ô lời
 // dẫn) thì không bỏ, trừ quảng cáo.
 
-export type NonDialogueReason = 'quang-cao' | 'chu-ve-khac-ngon-ngu' | 'tuong-thanh' | 'chu-to-tren-hinh'
+export type NonDialogueReason = 'quang-cao' | 'chu-ve-khac-ngon-ngu' | 'tuong-thanh' | 'chu-to-tren-hinh' | 'tieu-de' | 'trang-bia'
 
 export type SegmentLike = {
   text: string
@@ -32,6 +34,10 @@ const AD_PATTERN = new RegExp([
   String.raw`\b(?:art|story|adapted|illustrated)\s+by\b`,
   // Tiêu đề chương: "CHAPTER 255", "EPISODE 42.", "PART-3".
   String.raw`^\s*(?:chapter|episode|ep\.?|part|vol\.?|volume|season)\s*[-:.]?\s*\d+`,
+  // Đợt 8C: dòng bản quyền cuối trang ("© …", "All rights reserved").
+  String.raw`\ball\s+rights\s+reserved\b|©|\(c\)\s*\d{4}`,
+  // Đợt 8C: dòng hướng dẫn đọc của truyện Nhật/4 khung.
+  String.raw`^\W*(?:read(?:ing)?|this\s+(?:manga|comic|book)\s+reads)\s+(?:from\s+)?(?:right\s+to\s+left|left\s+to\s+right|top\s+to\s+bottom)\W*$`,
 ].join('|'), 'iu')
 
 const JA_SFX = [
@@ -58,6 +64,12 @@ const EN_SFX = [
   'knock', 'tap', 'shuffle', 'rustle', 'grip', 'grab', 'squeeze', 'stomp', 'step', 'flinch', 'twitch', 'glare', 'stare', 'gasp', 'pant',
   'huff', 'sniff', 'sob', 'shudder', 'tremble', 'flash', 'flicker', 'sparkle', 'shine', 'glow', 'whirr', 'vroom', 'buzz', 'hiss', 'pop',
   'slide', 'crackle', 'rattle', 'clatter', 'thud', 'whump', 'fwip', 'shff', 'tmp', 'tap', 'shake', 'wobble', 'blush', 'nod', 'turn', 'rush', 'dash', 'jolt', 'sway', 'thwack', 'smack', 'slap', 'punch', 'kick', 'zap', 'crunch', 'munch', 'chomp', 'slurp', 'drip', 'plop', 'thunk', 'clink', 'jingle',
+]
+
+// Tiếng cười, thán từ một chữ: chỉ bỏ khi nằm trên hình (ngoài bong bóng); trong bong bóng vẫn là lời thoại.
+const EN_INTERJECTIONS = [
+  'heh', 'hehe', 'hah', 'haha', 'hoho', 'hihi', 'huhu', 'yeh', 'yeah', 'yep', 'hmm', 'hm', 'hmph', 'huh', 'ugh', 'ah', 'aah', 'eh', 'oh',
+  'ooh', 'uh', 'um', 'umm', 'tsk', 'pfft', 'phew', 'whew', 'wow', 'eek', 'kya', 'kyaa', 'gasp', 'sigh', 'tch', 'heheh', 'gehehe', 'kukuku', 'fufu',
 ]
 
 const kanaOnly = (text: string) => /^[\p{Script=Katakana}\p{Script=Hiragana}ー〜]+$/u.test(text)
@@ -98,6 +110,11 @@ export function onomatopoeiaStrength(rawText: string): 0 | 1 | 2 {
     if (EN_SFX.some((word) => squeezed === word || squeezed.replace(/(.)\1/gu, '$1') === word)) return 2
     if (/(.)\1{2,}/u.test(latin) && !/[aeiou]{3,}h?$/u.test(latin.replace(/(.)\1+/gu, '$1'))) return 1
     if (isRepetition(latin) && latin.length >= 4) return 1
+    // "YEH", "HMM", "HEH HEH": thán từ, từng chữ đều trong danh sách.
+    const words = rawText.toLowerCase().split(/[^\p{L}]+/u).filter(Boolean)
+    const squeeze = (word: string) => word.replace(/(.)\1{2,}/gu, '$1$1')
+    // Có dấu hỏi ("HUH...?") là câu hỏi lại trong lời thoại → giữ.
+    if (!/[?？]/u.test(rawText) && words.length && words.length <= 3 && words.every((word) => EN_INTERJECTIONS.includes(word) || EN_INTERJECTIONS.includes(squeeze(word)) || EN_INTERJECTIONS.includes(word.replace(/(.)\1+/gu, '$1')))) return 1
   }
   return 0
 }
@@ -212,16 +229,24 @@ export type NonDialogueContext = {
   pageScript: PageScript
   /** Độ dày dòng trung vị của các vùng chữ trên trang (chữ thoại thường). */
   typicalThickness: number
+  /** Đợt 8C: trang có tên truyện chữ Nhật/Hàn/Trung rất to (tổng ≥ 5 chữ có dòng dày > 6 % bề rộng) → trang bìa. */
+  coverPage?: boolean
 }
 
 /** Bối cảnh chung cho cả trang: trang chữ Latin hay không, cỡ chữ thoại thường. */
 export function buildNonDialogueContext(segments: SegmentLike[], source: CanvasImageSource | null, imageWidth: number, imageHeight: number): NonDialogueContext {
+  const pageScript = dominantScript(segments.map((segment) => segment.text))
   return {
     source,
     imageWidth,
     imageHeight,
-    pageScript: dominantScript(segments.map((segment) => segment.text)),
+    pageScript,
     typicalThickness: median(segments.map(lineThickness)),
+    // Tên truyện có thể bị Lens tách thành nhiều đoạn ngắn ("ドゥーフの", "最強拳力") → cộng dồn số chữ.
+    coverPage: imageWidth > 0 && segments.reduce((sum, segment) => {
+      const letters = compact(segment.text).replace(/\p{N}/gu, '')
+      return isForeignArtText(letters, pageScript) && lineThickness(segment) > imageWidth * 0.06 ? sum + letters.length : sum
+    }, 0) >= 5,
   }
 }
 
@@ -246,7 +271,12 @@ export function classifyNonDialogue(segment: SegmentLike, context: NonDialogueCo
   // Chữ to nhưng ngắn: một từ Latin ≤ 8 chữ cái ("SLIDE", "CREAK") hoặc ≤ 4 chữ Nhật/Hàn/Trung.
   const shortWord = cjkOnly(letters) ? letters.length <= 4 : !/\s/u.test(text.replace(/[^\p{L}\s]/gu, '').trim()) && letters.length <= 8
   if (explain) Object.assign(explain, { strength, big, thickness })
-  if (strength === 0 && !(big && shortWord)) return null
+  // Đợt 8C: tên truyện/tên chương: chữ to bất thường, ≤ 6 từ, không có ! ?, nằm ở 15 % trên cùng của trang.
+  const wordCount = text.split(/\s+/u).filter((word) => /[\p{L}\p{N}]/u.test(word)).length
+  const centerY = segment.box.y + segment.box.height / 2
+  if (big && wordCount <= 6 && !/[!?！？]/u.test(text) && context.imageHeight > 0 && centerY < context.imageHeight * 0.15) return 'tieu-de'
+  const onCover = Boolean(context.coverPage) && /\p{Script=Latin}/u.test(letters)
+  if (strength === 0 && !(big && shortWord) && !onCover) return null
 
   const uniformity = context.source
     ? ringUniformity(context.source, segment.box, context.imageWidth, context.imageHeight)
@@ -256,5 +286,8 @@ export function classifyNonDialogue(segment: SegmentLike, context: NonDialogueCo
   if (strength === 2 && (!plainBackground || big)) return 'tuong-thanh'
   if (strength === 1 && !plainBackground) return 'tuong-thanh'
   if (strength === 0 && big && shortWord && !plainBackground) return 'chu-to-tren-hinh'
+  // Trang bìa: chữ Latin đè lên hình (tên truyện tiếng Anh, câu giới thiệu xoay dọc mà Lens trả về khung
+  // nằm ngang). Chữ trên nền phẳng (ô lời dẫn, khoảng trắng) vẫn giữ.
+  if (onCover && !plainBackground) return 'trang-bia'
   return null
 }

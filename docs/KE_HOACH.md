@@ -113,7 +113,7 @@ Số hiệu riêng, khác "Đợt 6 – Máy xử lý" bên dưới. Học từ 
 Từ ảnh Lương chụp: chữ đè nhau, dịch cả tiêu đề/chữ hiệu ứng, mảng mờ hình chữ nhật trên tranh, chữ dọc/trang bìa, chữ dịch mảnh hơn chữ gốc. Làm theo thứ tự 8A → 8B → 8C → 8D.
 - **8A** [x] Gộp các dòng Lens trong cùng bong bóng: ngưỡng khoảng cách dòng trong `groupLensSegmentsStrict` theo cỡ chữ (1,1 × dòng thấp hơn, tối đa 3 % bề rộng trang) thay cho 28 px cố định. Truyện 4 khung ch.24: 41 → 18 đoạn gửi dịch, 6 → 0 cặp ô đè nhau.
 - **8B** [x] Xóa chữ không để mảng mờ: nền tranh không tách được màu chữ thì tách nét theo độ sáng (Otsu, chỉ các mảng nằm trọn trong vùng dòng chữ Lens), không tô cả khung nữa. Truyện yêu tinh ch.1: 50/51 khung chữ trên tranh trước bị tô cả khung → nay 0; Yāo Shén Jì ch.1: 49 khung, giữ được viền khung dẫn truyện.
-- **8C** [ ] Lọc thêm: tên truyện, dòng hướng dẫn đọc ("READ RIGHT TO LEFT"), tiếng cười lặp ("HEH HEH", "YEH"), chữ xoay/dọc ngoài bong bóng, trang bìa.
+- **8C** [x] Không dịch chữ không phải thoại: dòng hướng dẫn đọc ("READ RIGHT TO LEFT"), dòng bản quyền, tiếng cười/thán từ ngoài bong bóng ("HEH HEH", "YEH", "HMM"; có dấu hỏi thì giữ), tên truyện/tên chương chữ to ở 15 % trên cùng trang, chữ Latin đè trên hình ở trang bìa (trang có tên truyện chữ Nhật/Hàn/Trung rất to). Truyện 4 khung ch.24: 10 → 7 ô dịch, giữ nguyên tiêu đề và chữ hiệu ứng; truyện yêu tinh ch.1: bỏ câu giới thiệu xoay dọc ở 2 trang bìa. Chữ chú thích trên tranh ("[Nắm đấm xoắn ốc]") vẫn dịch.
 - **8D** [ ] Cỡ và độ đậm theo chữ gốc: đo chiều cao dòng và độ dày nét, thêm 1–2 phông đậm có dấu tiếng Việt, tùy chọn "Phông theo truyện: Tự động".
 
 ### Đợt 6 – Máy xử lý việc nặng (chỉ khi số đo cho thấy cần)
