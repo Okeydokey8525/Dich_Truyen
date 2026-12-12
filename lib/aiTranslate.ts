@@ -1,7 +1,7 @@
 // Đợt 7C (tùy chọn): dịch cả trang bằng Gemini (gói miễn phí của Google AI Studio) để có ngữ cảnh tốt hơn Google Dịch:
 // đại từ xưng hô nhất quán, câu bị chia sang nhiều bong bóng, giữ tên riêng.
 // Chỉ bật khi có biến môi trường GEMINI_API_KEY. Hết lượt trong ngày, lỗi, hoặc trả sai số dòng → trả null,
-// nơi gọi dùng Google như cũ. Mỗi trang chỉ gọi AI một lần cho mọi người đọc nhờ bộ nhớ trang (tp:v1) và cache trang (pc:v2).
+// nơi gọi dùng Google như cũ. Mỗi trang chỉ gọi AI một lần cho mọi người đọc nhờ bộ nhớ trang (tp:v1) và cache trang (pc:v3).
 //
 // Hạn mức gói miễn phí (tra 12/12/2026, số từ các bài viết, Google không công bố cố định): Flash-Lite khoảng 15 lượt/phút,
 // 500 lượt/ngày. Mặc định dùng tối đa AI_DAILY_LIMIT = 400 lượt/ngày và 12 lượt/phút để chừa chỗ.
