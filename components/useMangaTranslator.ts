@@ -79,6 +79,8 @@ const prefetchPageTranslations = async (
   headers: Record<string, string>,
 ) => {
   const toServerSource = (source?: string) => (source ? (SOURCE_LANGUAGE_MAP[source] ?? "auto") : "auto");
+  // Đợt 7B: mã truyện (tham số manga của trình đọc) để máy chủ nhớ tên riêng theo từng bộ.
+  const series = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("manga") || undefined : undefined;
   const translated = new Map<string, string>();
   const groups = new Map<string, string[]>();
   for (const { text, source } of items) {
@@ -96,7 +98,7 @@ const prefetchPageTranslations = async (
         const response = await fetch("/api/translate-text", {
           method: "POST",
           headers: { "Content-Type": "application/json", ...headers },
-          body: JSON.stringify({ texts: slice, source, target, imageTranslation: true }),
+          body: JSON.stringify({ texts: slice, source, target, imageTranslation: true, context: true, series }),
         });
         if (!response.ok) continue;
         const data = (await response.json()) as { results?: Array<{ text?: string; error?: string }> };

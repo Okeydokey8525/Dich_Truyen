@@ -9,7 +9,8 @@ import { getMany, isSharedStoreEnabled, setMany } from "@/lib/sharedStore";
 
 export const runtime = "nodejs";
 
-const KEY_VERSION = "pc:v1";
+// Đợt 7A: v2 vì bản dịch nay dịch cả trang có ngữ cảnh; các trang lưu ở v1 (dịch từng câu) hết hạn dần.
+const KEY_VERSION = "pc:v2";
 const TTL_SECONDS = 90 * 24 * 60 * 60;
 // Trang không có chữ cũng được lưu để khỏi chạy Lens lại, nhưng hạn ngắn hơn phòng khi Lens trả rỗng nhầm.
 const EMPTY_TTL_SECONDS = 7 * 24 * 60 * 60;
