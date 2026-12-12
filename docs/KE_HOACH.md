@@ -109,6 +109,13 @@ Số hiệu riêng, khác "Đợt 6 – Máy xử lý" bên dưới. Học từ 
 - **7B** [x] Tên riêng: từ Latin Google để nguyên → viết hoa lại, nhớ theo bộ truyện (Redis `nm:v1:<mã truyện>`), lần sau giữ viết hoa ngay từ câu gốc. Chỉ cho nguồn chữ Latin in hoa (bản tiếng Anh).
 - **7C** [x] (tùy chọn, chưa chạy thật) Gemini Flash-Lite gói miễn phí dịch cả trang khi có `GEMINI_API_KEY`; giới hạn `AI_DAILY_LIMIT` (mặc định 400/ngày) và 12/phút, lỗi/hết lượt/sai số dòng thì dùng Google (`lib/aiTranslate.ts`).
 
+### Đợt 8 – Bản dịch giống bản gốc – kế hoạch 12/12/2026
+Từ ảnh Lương chụp: chữ đè nhau, dịch cả tiêu đề/chữ hiệu ứng, mảng mờ hình chữ nhật trên tranh, chữ dọc/trang bìa, chữ dịch mảnh hơn chữ gốc. Làm theo thứ tự 8A → 8B → 8C → 8D.
+- **8A** [x] Gộp các dòng Lens trong cùng bong bóng: ngưỡng khoảng cách dòng trong `groupLensSegmentsStrict` theo cỡ chữ (1,1 × dòng thấp hơn, tối đa 3 % bề rộng trang) thay cho 28 px cố định. Truyện 4 khung ch.24: 41 → 18 đoạn gửi dịch, 6 → 0 cặp ô đè nhau.
+- **8B** [ ] Xóa chữ không để mảng mờ: miếng vá cắt theo hình bong bóng; trên tranh không tách được nét chữ thì không tô cả khung, chỉ đặt chữ dịch trắng viền đen.
+- **8C** [ ] Lọc thêm: tên truyện, dòng hướng dẫn đọc ("READ RIGHT TO LEFT"), tiếng cười lặp ("HEH HEH", "YEH"), chữ xoay/dọc ngoài bong bóng, trang bìa.
+- **8D** [ ] Cỡ và độ đậm theo chữ gốc: đo chiều cao dòng và độ dày nét, thêm 1–2 phông đậm có dấu tiếng Việt, tùy chọn "Phông theo truyện: Tự động".
+
 ### Đợt 6 – Máy xử lý việc nặng (chỉ khi số đo cho thấy cần)
 Oracle Always Free hoặc VPS, hàng đợi cho Chrome ẩn / OCR / model; Vercel vẫn lo phần web.
 Không dùng Codespaces hay nhiều tài khoản Vercel free làm server (hết quota nhanh, dễ vi phạm điều khoản).

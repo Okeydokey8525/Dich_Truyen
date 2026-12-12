@@ -2750,9 +2750,13 @@ export default function useMangaTranslator() {
               );
               const mergedWidth = Math.max(previousRight, right) - Math.min(previous.x, segment.box.x);
               const maxSourceWidth = Math.max(previous.width, segment.box.width);
+              // Khoảng cách dòng tính theo cỡ chữ, không theo số điểm ảnh cố định: ảnh rộng
+              // ~2000px (truyện 4 khung) có dòng cao ~40px cách nhau ~30–38px, ngưỡng cũ 28px
+              // làm mỗi dòng thành một ô dịch riêng, đè lên nhau. Dùng dòng thấp hơn để khung
+              // đã gộp 2 dòng của Lens không nới ngưỡng; chặn trên theo bề rộng trang.
               const maxGap = Math.max(
                 8,
-                Math.min(28, Math.max(previous.height, segment.box.height) * 0.9),
+                Math.min(sourceWidth * 0.03, Math.min(previous.height, segment.box.height) * 1.1),
               );
               const sameVerticalBubble =
                 gap <= maxGap &&

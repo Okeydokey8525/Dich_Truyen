@@ -534,3 +534,13 @@ Bong bóng "WHAT KIND OF FAMILY ARE YOU FROM?…" (trang 2, sát mép dưới �
 - Thử trước một cách khác (dựng "tường" từ ảnh ≤ 1000 px vì nghi viền mảnh bị mờ khi thu về 240 px): không đổi gì, đã bỏ.
 
 Kết quả: bong bóng đó nay 2 dòng 22 px (437 × 53 px) trong bong bóng, đúng chỗ chữ gốc. So trước/sau cùng chương: Omniscient Reader ch.262 16 ô, cỡ chữ nhỏ nhất 20,5 px, trung vị 22 px — y hệt trước; Demon Queen ch.1 cỡ nhỏ nhất 21,5 px như trước; Agyeogui Ending không còn ô nào rộng > 600 px (trước 1). `tsc`, lint sạch.
+
+## 12/12/2026 – Đợt 8A: gộp các dòng trong cùng bong bóng
+
+Lương gửi ảnh truyện 4 khung "Guardian Tales – Kanterbury Days!" ch.24 (By the Book): bong bóng "IT SAYS / ENSURING THE / SAFETY OF / HEAVENHOLD / IS TOP PRIORITY!" thành 5 ô dịch riêng ("Nó nói", "Đảm bảo các", "Thiên đường"…), hai ô đè lên nhau.
+
+- Nguyên nhân: `groupLensSegmentsStrict` (hàm gom dòng Lens thực sự dùng khi quét; `groupLensSegments` phía trên không được gọi) chỉ gộp hai dòng khi khoảng trống ≤ min(28 px, 0,9 × dòng cao hơn). Ảnh này rộng ~2000 px, dòng cao 35–46 px, cách nhau 29–38 px nên không dòng nào gộp được.
+- Sửa: ngưỡng = max(8, min(3 % bề rộng trang, 1,1 × dòng thấp hơn)). Dùng dòng thấp hơn để khung Lens đã chứa 2 dòng không nới ngưỡng. Các điều kiện cùng cột, bề rộng gộp ≤ 1,35 lần giữ nguyên.
+- Kết quả local, cùng chương: 41 → 18 đoạn gửi đi dịch, 6 → 0 cặp ô đè nhau; mỗi bong bóng thành một câu nên bản dịch cũng liền mạch hơn ("Nó nói đảm bảo an toàn cho thiên đường là ưu tiên hàng đầu!").
+- Kiểm tra hồi quy (local, sau sửa): Omniscient Reader ch.262 16 ô (trước 16), Agyeogui Ending ch.64 41 ô (trước 41), Demon Queen ch.1 15 ô (các lần trước 14–16, Lens trả khác nhau), Yāo Shén Jì ch.1 29 ô; cả 4 chương 0 cặp ô đè nhau, không thấy đoạn nào gộp nhầm hai bong bóng. `tsc` sạch; lint của `useMangaTranslator.ts` vẫn 10 lỗi cũ như trước khi sửa.
+- Còn trên trang này (đợt sau): tên truyện "BY THE BOOK" → "Bởi xương" và "READ RIGHT TO LEFT" vẫn bị dịch, "YEH" → "Ừ", vệt mờ quanh chữ hiệu ứng.
