@@ -108,8 +108,9 @@ function findBubbleInteriorCore(
   const passable = (index: number) => {
     const x = index % width
     const y = (index - x) / width
-    if (inBox(x, y)) return true // chữ gốc sẽ bị xóa: coi như nền
-    if (blocked[index]) return false
+    // Trong khung chữ cũng chỉ đi qua điểm cùng màu nền: khung chữ là hình chữ nhật, góc của nó có thể thò
+    // ra ngoài viền bong bóng elip (đợt 5I-2, manhwa bong bóng to). Nét chữ thành lỗ, bước 2 lấp lại.
+    if (blocked[index] && !inBox(x, y)) return false
     const offset = index * 4
     return Math.abs(pixels[offset] - bgR) + Math.abs(pixels[offset + 1] - bgG) + Math.abs(pixels[offset + 2] - bgB) < COLOR_TOLERANCE
   }
@@ -119,13 +120,23 @@ function findBubbleInteriorCore(
   const queue = new Int32Array(total)
   let head = 0
   let tail = 0
-  for (let y = boxTop; y <= boxBottom; y += 1) {
-    for (let x = boxLeft; x <= boxRight; x += 1) {
-      const index = y * width + x
-      mask[index] = 1
-      queue[tail++] = index
+  // Điểm bắt đầu: điểm cùng màu nền ở phần giữa khung chữ (thu 20 % mỗi phía), tránh các góc khung có thể
+  // nằm ngoài bong bóng; không có thì lấy mọi điểm cùng màu nền trong khung, rồi mới tới cả khung như cũ.
+  const seedFrom = (inset: number, needPassable: boolean) => {
+    const insetX = Math.floor((boxRight - boxLeft) * inset)
+    const insetY = Math.floor((boxBottom - boxTop) * inset)
+    for (let y = boxTop + insetY; y <= boxBottom - insetY; y += 1) {
+      for (let x = boxLeft + insetX; x <= boxRight - insetX; x += 1) {
+        const index = y * width + x
+        if (mask[index] || (needPassable && !passable(index))) continue
+        mask[index] = 1
+        queue[tail++] = index
+      }
     }
   }
+  seedFrom(0.2, true)
+  if (tail === 0) seedFrom(0, true)
+  if (tail === 0) seedFrom(0, false)
   while (head < tail) {
     const current = queue[head++]
     const x = current % width
@@ -188,7 +199,13 @@ function findBubbleInteriorCore(
     shapeRight.push(Math.round((left + span[1] / scale) * 10) / 10)
   }
   const shape: BubbleShape | undefined = shapeLeft.length >= 3
-    ? { top: Math.round((top + (shapeTopRow + 1) / scale) * 10) / 10, rowHeight: Math.round((1 / scale) * 1000) / 1000, left: shapeLeft, right: shapeRight }
+    ? {
+      top: Math.round((top + (shapeTopRow + 1) / scale) * 10) / 10,
+      rowHeight: Math.round((1 / scale) * 1000) / 1000,
+      left: shapeLeft,
+      right: shapeRight,
+      ...(shapeTopRow === 0 || shapeBottomRow === height - 1 ? { open: true } : {}),
+    }
     : undefined
 
   // 4) Hình chữ nhật lớn nhất nằm trong vùng (thuật toán cột cao + ngăn xếp, mỗi hàng một lượt).

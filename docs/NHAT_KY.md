@@ -523,4 +523,14 @@ Kiểm tra: gọi API với 8 trang thật (200, 0,5–1,7 s/trang); trình đ�
 - Sửa `components/textEraser.ts` (chỉ nhánh nền phức tạp): tìm "màu chữ" bằng histogram màu (16 mức/kênh) — màu chiếm ≥ 0,4 % khung chữ và nhiều gấp ≥ 4 lần ở dải viền; thêm các điểm sát nét chữ (≤ 3 px) có màu hiếm ở viền hoặc nhiều trong khung hơn hẳn ở viền (ruột chữ nhạt, quầng sáng); chỉ tô lại các điểm đó, hình vẽ giữa các nét giữ nguyên. Lời dẫn dày nhiều dòng trên hình nhiều chi tiết (bản mở rộng phủ > 60 % khung và < 50 % viền khớp mặt phẳng màu) thì chỉ xóa nét chữ. Quay về tô cả khung khi: điểm chữ < 4 % hoặc > 60 % khung, còn > 8 % điểm màu lạ không dính nét chữ, hoặc còn > 6 % điểm rất tối/sáng chưa xóa (chữ đen viền trắng thuần, màu trùng viền khung tranh).
 - `components/overlayPaint.ts`: miếng vá nền phức tạp → chữ dịch trắng viền đen 1 px 8 hướng (nền sáng, độ sáng trung bình ≥ 170 → chữ đen viền trắng); thêm `ErasePatch.luma`.
 - Kết quả xem ảnh (trước → sau): Yāo Shén Jì trang 11 lời dẫn giữa trang từ mảng nhòe nâu thành hình áo choàng còn rõ, chữ đọc được; dòng "I END UP SURVIVING" trên nền trời xóa sạch như cũ (3 lần thử đầu còn vết quầng sáng, đã sửa); Demon Queen trang 3 "ANCIENT FIST ABILITY" (đen viền trắng) quay về tô cả khung, không còn chấm đen. Cỡ chữ ô dịch Yāo Shén Jì: nhỏ nhất 12,1 px, trung vị 16,6 px (màn 900 px). `tsc`, lint sạch.
-- Còn: Agyeogui Ending ch.64 một bong bóng có chữ dịch đặt phía trên, bong bóng để trống (bước xếp chữ 5H, không do đợt này); "「神工意匠」 sức mạnh của thần" giữ chữ Trung trong bản dịch; ảnh bìa credit có vài vết tô.
+- Còn: "「神工意匠」 sức mạnh của thần" giữ chữ Trung trong bản dịch; ảnh bìa credit có vài vết tô.
+
+### Sửa thêm: bong bóng to bị để trống (Agyeogui Ending ch.64)
+
+Bong bóng "WHAT KIND OF FAMILY ARE YOU FROM?…" (trang 2, sát mép dưới ảnh, nửa dưới nằm ở ảnh sau): chữ dịch thành một dòng dài 648 px ở mép trên bong bóng, trong bong bóng để trống. Xuất ảnh vùng tô loang ra xem thì thấy hai nguyên nhân:
+
+- Khung chữ OCR là hình chữ nhật, góc của nó thò ra ngoài viền bong bóng elip. `findBubbleInterior` coi cả khung chữ là "nền" và bắt đầu loang từ mọi điểm trong khung, nên từ góc khung loang ra nền trắng của trang → "bong bóng" thành cả vùng tìm. Sửa: trong khung chữ cũng chỉ đi qua điểm cùng màu nền, và bắt đầu loang từ phần giữa khung (thu 20 % mỗi phía); không có điểm nào mới lấy cả khung như cũ. Nét chữ thành lỗ và bước lấp lỗ có sẵn lấp lại.
+- Bong bóng bị cắt ở mép ảnh nên tâm hình tìm được không phải tâm bong bóng. Hình chạm mép trên/dưới của vùng tìm thì đánh dấu `shape.open`, và `layoutInShape` đặt khối chữ quanh tâm dọc của khung chữ gốc (vẫn giữ trong hình).
+- Thử trước một cách khác (dựng "tường" từ ảnh ≤ 1000 px vì nghi viền mảnh bị mờ khi thu về 240 px): không đổi gì, đã bỏ.
+
+Kết quả: bong bóng đó nay 2 dòng 22 px (437 × 53 px) trong bong bóng, đúng chỗ chữ gốc. So trước/sau cùng chương: Omniscient Reader ch.262 16 ô, cỡ chữ nhỏ nhất 20,5 px, trung vị 22 px — y hệt trước; Demon Queen ch.1 cỡ nhỏ nhất 21,5 px như trước; Agyeogui Ending không còn ô nào rộng > 600 px (trước 1). `tsc`, lint sạch.

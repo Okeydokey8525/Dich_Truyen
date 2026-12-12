@@ -32,7 +32,9 @@ export type TranslationOverlay = {
 
 // Đợt 5H-2: bề rộng thật của bong bóng ở từng hàng (tọa độ ảnh gốc), quanh cột tâm khung chữ:
 // hàng i nằm ở y = top + i × rowHeight, chạy từ left[i] tới right[i].
-export type BubbleShape = { top: number; rowHeight: number; left: number[]; right: number[] }
+// `open`: hình chạm mép vùng tìm hoặc mép ảnh theo chiều dọc (bong bóng bị cắt giữa hai ảnh của truyện
+// cuộn dọc) → tâm hình không phải tâm bong bóng, xếp chữ quanh tâm khung chữ gốc (đợt 5I-2).
+export type BubbleShape = { top: number; rowHeight: number; left: number[]; right: number[]; open?: boolean }
 
 export type SelectionRect = {
   x: number

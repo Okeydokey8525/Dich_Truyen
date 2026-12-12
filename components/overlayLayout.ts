@@ -156,7 +156,8 @@ export const computeOverlayStyle = (
     // Đợt 5H-2: xếp từng dòng theo bề rộng thật của bong bóng ở dòng đó (dòng giữa dài, trên/dưới ngắn).
     // Dùng khi cho chữ to bằng hoặc hơn cách hình chữ nhật, hoặc khi cách đó phải nới khung.
     const shaped = overlay.bubbleBox.shape
-      ? layoutInShape(overlay.bubbleBox.shape, overlay.translatedText, scaleX, scaleY, fontFamily, fontWeight, bubbleCap, bubbleFloor)
+      ? layoutInShape(overlay.bubbleBox.shape, overlay.translatedText, scaleX, scaleY, fontFamily, fontWeight, bubbleCap, bubbleFloor,
+        overlay.bubbleBox.shape.open ? ((overlay.textBox ?? overlay).y + (overlay.textBox ?? overlay).height / 2) * scaleY : undefined)
       : null
     if (shaped && (shaped.fontSize >= bubbleFont || bubbleMeasured.height > availableHeight)) {
       const style = {
@@ -251,6 +252,8 @@ const layoutInShape = (
   fontWeight: number,
   maxFont: number,
   minFont: number,
+  // Tâm dọc mong muốn (hình cụt ở mép ảnh): khối chữ đặt quanh đây, vẫn nằm trong hình.
+  anchorY?: number,
 ) => {
   const context = getMeasuringContext()
   const words = text.split(/\s+/).filter(Boolean)
@@ -265,7 +268,7 @@ const layoutInShape = (
   const shapeBottom = rowTop + rowCount * rowHeight
   const mids = shape.left.map((l, i) => ((l + shape.right[i]) / 2) * scaleX).sort((a, b) => a - b)
   const centerX = mids[rowCount >> 1]
-  const centerY = (rowTop + shapeBottom) / 2
+  const shapeCenterY = (rowTop + shapeBottom) / 2
   const widthBetween = (y0: number, y1: number) => {
     const i0 = Math.floor((y0 - rowTop) / rowHeight)
     const i1 = Math.ceil((y1 - rowTop) / rowHeight) - 1
@@ -282,7 +285,11 @@ const layoutInShape = (
     const sidePad = fontSize * 0.3
     const maxLines = Math.floor((shapeBottom - rowTop) / lineHeight)
     for (let lineCount = 1; lineCount <= Math.min(maxLines, words.length); lineCount += 1) {
-      const blockTop = centerY - (lineCount * lineHeight) / 2
+      const half = (lineCount * lineHeight) / 2
+      const centerY = anchorY === undefined
+        ? shapeCenterY
+        : Math.min(shapeBottom - half, Math.max(rowTop + half, anchorY))
+      const blockTop = centerY - half
       const limits: number[] = []
       for (let i = 0; i < lineCount; i += 1) {
         const y0 = blockTop + i * lineHeight - fontSize * 0.1
