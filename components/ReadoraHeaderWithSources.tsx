@@ -71,11 +71,30 @@ export default function ReadoraHeaderWithSources({ initialQuery = '', onQueryCha
   if (menuPath !== pathname) { setMenuPath(pathname); setOpenMenu(null) }
   useEffect(() => {
     if (!openMenu) return
-    const onPointer = (event: PointerEvent) => { if (!navRef.current?.contains(event.target as Node)) setOpenMenu(null) }
+    // Đợt 9A: cú bấm ra ngoài chỉ đóng bảng, không mở luôn thẻ truyện nằm bên dưới.
+    let swallowClick = false
+    const onPointer = (event: PointerEvent) => {
+      if (navRef.current?.contains(event.target as Node)) return
+      swallowClick = true
+      setOpenMenu(null)
+    }
+    const onClick = (event: MouseEvent) => {
+      if (!swallowClick) return
+      swallowClick = false
+      event.preventDefault()
+      event.stopPropagation()
+    }
     const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpenMenu(null) }
     document.addEventListener('pointerdown', onPointer)
+    document.addEventListener('click', onClick, true)
     document.addEventListener('keydown', onKey)
-    return () => { document.removeEventListener('pointerdown', onPointer); document.removeEventListener('keydown', onKey) }
+    return () => {
+      document.removeEventListener('pointerdown', onPointer)
+      // Bảng đóng ngay lúc nhấn chuột, click đến sau khi nhả: giữ bộ chặn tới khi click đó tới (tối đa 1 giây).
+      if (swallowClick) window.setTimeout(() => document.removeEventListener('click', onClick, true), 1000)
+      else document.removeEventListener('click', onClick, true)
+      document.removeEventListener('keydown', onKey)
+    }
   }, [openMenu])
 
   return <header className={`${sticky ? 'relative z-30 sm:sticky sm:top-0' : 'relative z-30'} w-full border-b border-line bg-surface text-ink`}>

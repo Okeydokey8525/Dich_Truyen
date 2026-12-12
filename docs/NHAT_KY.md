@@ -581,3 +581,22 @@ Lương gửi ảnh truyện 4 khung "Guardian Tales – Kanterbury Days!" ch.24
 - Lượt 1 nhân 0,9 × dòng gốc: chữ dịch truyện 4 khung nhỏ hẳn đi → đổi sang 1,2.
 - Đo (local): truyện 4 khung: chữ dịch đậm, cao gần bằng chữ gốc. Webtoon (ORV, Agyeogui Ending): cỡ trung vị 22 → 31 / 37 px (chữ gốc webtoon vốn to, vẫn nằm trong bong bóng); Yāo Shén Jì 16,6 → 17,1 px. Tiếng hét "Mất trí nhớ!?", "Là tôi!!" to như bản gốc. Không ô nào đè nhau; vài ô bị đánh dấu "tràn" vài px nhưng vẫn trong bong bóng. `tsc`, lint các file sửa sạch.
 - Còn: chưa có phông chữ Việt đậm kiểu truyện tranh riêng (đang tô viền để giả đậm); chế độ từng trang dùng chung cách tính này.
+
+## 12/12/2026 – Đợt 9A: sửa lỗi giao diện trên web thật
+
+Ảnh Lương gửi (dich-truyen-nu.vercel.app): bảng Thể loại/Xếp hạng không có nền, chữ đè lên "Đọc tiếp" và ảnh bìa; cuộn trang chủ thì đầu trang trong suốt đè lên ảnh; chọn "Sáng" vẫn tối; trang Ủng hộ trông dở dang; trang chủ tải chậm.
+
+- Nguyên nhân chung của 3 lỗi đầu: **mã nguồn đúng, bản build trên Vercel sai**. Tệp CSS đang chạy (`3qh5y7hivdaq3.css`, build 14:13 UTC 12/12) không có lớp nào trong `app/globals.css` mới (0 lần `.bg-surface`, 0 lần `data-theme`) mà vẫn còn `:root{--background:#0a0a0a}` của mẫu create-next-app cũ, trong khi JS cùng bản build là bản mới (có nút "Theo máy", "Đề xuất cho bạn"). Build ở máy từ cùng commit ra CSS đúng (`.bg-surface` 4, `data-theme` 19). Next 16.3 bật mặc định `experimental.turbopackFileSystemCacheForBuild` và Vercel khôi phục `.next/cache` giữa các lần build → nhiều khả năng CSS Tailwind bị lấy lại từ cache cũ (chưa xác minh trên Vercel vì công cụ Vercel cần cấp quyền nhóm).
+- Sửa:
+  - `next.config.ts`: `experimental.turbopackFileSystemCacheForBuild: false`.
+  - `ReadoraHeaderWithSources.tsx`: cú bấm ra ngoài bảng thả xuống chỉ đóng bảng, không mở luôn thẻ truyện nằm dưới (trước: bấm ra ngoài là vào trang truyện).
+  - `app/support/page.tsx`: làm lại theo kiểu thẻ (giới thiệu + 3 ý dùng tiền, khung chọn số tiền 6 mức + ô nhập, tên/lời nhắn, nút ủng hộ); số tối thiểu 1.000đ khớp API; luồng PayOS giữ nguyên, không tạo thanh toán thử.
+  - Trang chủ: `app/page.tsx` thành server component gọi `preload("/api/mangadex?action=home", {as: "fetch"})`; phần dùng `useSearchParams` chuyển sang `app/HomeEntry.tsx`, fallback của Suspense là `MangaDexHomeShell` (đầu trang + khung chờ theo màu sáng/tối) thay cho `<main bg-[#151515]>` trống; `MangaDexHome` nhớ dữ liệu trang chủ ở localStorage `readora-home-cache-v1` 30 phút, lần sau vẽ ngay rồi làm mới ngầm.
+- Đo:
+  - HTML tĩnh trang chủ: trước chỉ có `<main>` trống nền đen (`BAILOUT_TO_CLIENT_SIDE_RENDERING`); nay có đầu trang, thanh danh mục, khung chờ.
+  - Lúc bắt đầu gọi API trang chủ (tính từ lúc mở trang): web thật 414–1132 ms (đợi JS chạy); bản mới ở máy 17 ms (preload, fetch dùng lại đúng 1 yêu cầu).
+  - Lần mở sau: thẻ truyện hiện ngay từ dữ liệu nhớ, không đợi API.
+  - API trang chủ trên web thật: 0,25–0,43 s, 188 KB (41 KB nén); ảnh bìa qua proxy đã được CDN cache (X-Vercel-Cache HIT, s-maxage 1 năm) → không phải nút thắt. JS trang chủ ~196 KB nén (React + Next chiếm phần lớn).
+  - FCP/LCP đo trong khung trình duyệt bị ẩn nên không tin cậy, không ghi.
+- Kiểm tra (bản build production ở máy, cổng 3011): menu Thể loại/Xếp hạng nền đặc (trắng / #181b24), z-index 40, đóng bằng Esc và bấm ra ngoài; Sáng/Tối/Theo máy đổi đúng trên trang chủ, chi tiết truyện, `/support`, `/tu-truyen`, `/the-loai/hanh-dong`; đầu trang dính có nền đặc khi cuộn; điện thoại 375 px. `tsc` sạch; lint các tệp sửa không có lỗi mới (2 lỗi `set-state-in-effect` ở dòng 40/43 của header có từ trước).
+- Còn: phải build lại trên Vercel mới hết lỗi trên web thật (đẩy lên `ca-nhan` main hoặc Redeploy bỏ cache). Mở thẳng liên kết trang đọc (`/?reader=1…`) sẽ thấy khung trang chủ chớp một lúc trước khi trang đọc tải.

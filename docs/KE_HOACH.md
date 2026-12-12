@@ -116,6 +116,14 @@ Từ ảnh Lương chụp: chữ đè nhau, dịch cả tiêu đề/chữ hiệu
 - **8C** [x] Không dịch chữ không phải thoại: dòng hướng dẫn đọc ("READ RIGHT TO LEFT"), dòng bản quyền, tiếng cười/thán từ ngoài bong bóng ("HEH HEH", "YEH", "HMM"; có dấu hỏi thì giữ), tên truyện/tên chương chữ to ở 15 % trên cùng trang, chữ Latin đè trên hình ở trang bìa (trang có tên truyện chữ Nhật/Hàn/Trung rất to). Truyện 4 khung ch.24: 10 → 7 ô dịch, giữ nguyên tiêu đề và chữ hiệu ứng; truyện yêu tinh ch.1: bỏ câu giới thiệu xoay dọc ở 2 trang bìa. Chữ chú thích trên tranh ("[Nắm đấm xoắn ốc]") vẫn dịch.
 - **8D** [x] Cỡ và độ đậm chữ dịch theo chữ gốc: đo cạnh ngắn dòng Lens (cỡ chữ) và độ dày nét / chiều cao dòng trên ảnh (`components/sourceTextStyle.ts`); chữ dịch lấy cỡ = 1,2 × dòng gốc (bỏ trần 22 px, tối đa 8 % bề rộng trang), nét được tô dày thêm theo độ đậm chữ gốc (tối đa 0,06 em). Tiếng hét to ("Mất trí nhớ!?", "Là tôi!!") giờ to như bản gốc; truyện 4 khung chữ đậm ra chữ đậm. Chưa đổi sang phông khác (vẫn Patrick Hand).
 
+### Đợt 9 – Sửa lỗi giao diện web thật + học theo TruyenQQ/NetTruyen – 12/12/2026
+Kế hoạch chi tiết và bảng so sánh: `docs/KE_HOACH_GIAO_DIEN_9.md` (chờ Lương duyệt 9B–9E).
+- **9A** [x] (ở máy, chưa đẩy) Sửa lỗi web thật: Vercel dùng lại cache Turbopack của `next build` → CSS Tailwind cũ (menu/đầu trang trong suốt, nút Sáng vô tác dụng); tắt `turbopackFileSystemCacheForBuild`. Bấm ra ngoài menu chỉ đóng menu. Làm lại `/support`. Trang chủ: HTML tĩnh có sẵn đầu trang + khung chờ, gọi API trang chủ sớm (preload), nhớ dữ liệu 30 phút.
+- **9B** [ ] Trang đọc: thanh dính đáy + bảng chọn chương (đề xuất làm trước).
+- **9C** [ ] Trang chi tiết: Đọc tiếp chương X, tìm chương, chương đã đọc đổi màu.
+- **9D** [ ] Chip lọc nhanh ở trang thể loại/xếp hạng, tooltip thẻ truyện, nhãn Mới/Hot, truyện ngẫu nhiên.
+- **9E** [ ] Trạng thái trống, loại lỗi riêng trong Báo lỗi, lối tắt Con trai/Con gái, menu ☰ điện thoại (tùy).
+
 ### Đợt 6 – Máy xử lý việc nặng (chỉ khi số đo cho thấy cần)
 Oracle Always Free hoặc VPS, hàng đợi cho Chrome ẩn / OCR / model; Vercel vẫn lo phần web.
 Không dùng Codespaces hay nhiều tài khoản Vercel free làm server (hết quota nhanh, dễ vi phạm điều khoản).

@@ -220,6 +220,31 @@ function HomeSkeleton() {
   )
 }
 
+// Đợt 9A: khung trang chủ (đầu trang + khung chờ) dùng làm fallback của Suspense trong app/page.tsx,
+// để HTML tĩnh đã có đầu trang và khung xám thay cho màn hình trống trong lúc tải JS.
+export function MangaDexHomeShell() {
+  return (
+    <main className="mangadex-home min-h-screen bg-page text-ink">
+      <ReadoraHeader sticky />
+      <div className="mx-auto w-full max-w-[1440px] px-4 pb-16 pt-5 sm:px-8"><div className="mt-6"><HomeSkeleton /></div></div>
+    </main>
+  )
+}
+
+// Đợt 9A: nhớ dữ liệu trang chủ lần trước (localStorage, 30 phút) để lần mở sau vẽ ngay, rồi làm mới ngầm.
+const HOME_CACHE_KEY = 'readora-home-cache-v1'
+const HOME_CACHE_MS = 30 * 60 * 1000
+type HomeCache = { at: number; sections: Sections; top: TopLists }
+const readHomeCache = (): HomeCache | null => {
+  try {
+    const value = JSON.parse(localStorage.getItem(HOME_CACHE_KEY) || 'null') as HomeCache | null
+    return value && Date.now() - value.at < HOME_CACHE_MS && value.sections?.latest ? value : null
+  } catch { return null }
+}
+const writeHomeCache = (sections: Sections, top: TopLists) => {
+  try { localStorage.setItem(HOME_CACHE_KEY, JSON.stringify({ at: Date.now(), sections, top })) } catch { /* đầy bộ nhớ: bỏ qua */ }
+}
+
 // Đợt 6B: trang chủ chia 2 cột từ màn hình rộng (≥1280 px): lưới truyện bên trái, bảng xếp hạng bên phải.
 // Lưới 5 cột, 15 truyện; điện thoại 2 cột thì ẩn truyện thứ 15 cho chẵn hàng.
 const GRID = 'grid grid-cols-2 gap-x-3.5 gap-y-5 sm:grid-cols-3 md:grid-cols-5 [&>*:nth-child(15)]:max-sm:hidden'
@@ -250,7 +275,8 @@ export default function MangaDexHome() {
   }, [loading, seeds])
 
   const load = async () => {
-    setLoading(true)
+    const cached = readHomeCache()
+    if (cached) { setSections(cached.sections); setTop(cached.top || emptyTop); setLoading(false) } else setLoading(true)
     setError('')
     try {
       // Không ép no-store: API đã đặt cache ngắn (vài phút) để trang chủ mở nhanh.
@@ -260,6 +286,7 @@ export default function MangaDexHome() {
       const nextSections: Sections = data.sections || { ...emptySections, recommended: data.manga || [] }
       setSections(nextSections)
       setTop(data.top || emptyTop)
+      writeHomeCache(nextSections, data.top || emptyTop)
       // Lấy 3 chương mới của từng truyện sau khi trang đã hiện (không chặn trang chủ).
       const ids = nextSections.latest.slice(0, HOME_GRID_COUNT).map((item) => item.id).filter(Boolean)
       if (ids.length > 0) {
@@ -269,7 +296,8 @@ export default function MangaDexHome() {
           .catch(() => undefined)
       }
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Không lấy được dữ liệu MangaDex')
+      // Đang hiện dữ liệu đã nhớ thì không báo lỗi làm mới ngầm.
+      if (!cached) setError(reason instanceof Error ? reason.message : 'Không lấy được dữ liệu MangaDex')
     } finally {
       setLoading(false)
     }
