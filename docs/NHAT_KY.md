@@ -513,3 +513,14 @@ Dữ liệu đo: câu OCR thật mà trình đọc gửi đi ở 2 chương Omni
 - Trình đọc gửi `{ texts, context: true, series: <mã truyện> }`; `/api/translate-text` trả kèm `names`. Cache trang `pc:v1` → `pc:v2` (trang cũ dịch từng câu hết hạn dần; người đọc đầu tiên mỗi trang chạy Lens lại).
 
 Kiểm tra: gọi API với 8 trang thật (200, 0,5–1,7 s/trang); trình đọc local chương 262: 17 lô `google-context` + 1 `google-single`, ảnh chụp bong bóng dịch đúng chỗ. `tsc` sạch; lint 3 file mới/sửa sạch.
+
+## 12/12/2026 – Đợt 5I-2: chữ trên tranh màu
+
+Đo trên local 3 chương màu bản tiếng Anh: Yāo Shén Jì ch.1 (manhua, 14 trang, 50 ô dịch), My Wife Is a Demon Queen ch.1 (manhua kiểu webtoon, 16 ô), Agyeogui Ending ch.64 (manhwa, 43 ô); chụp từng khung bản dịch + bản gốc.
+
+- Bộ lọc thoại (5I-1): bỏ 34 mục, đọc lại từng mục, đều là quảng cáo/credit/tiêu đề/chữ vẽ tiếng Trung, Hàn/"Glare!"; không câu thoại nào bị bỏ nhầm. Bong bóng màu nhạt (tím, vàng nhạt) vẫn xếp chữ bình thường.
+- Lỗi thật: lời dẫn viết thẳng lên tranh màu (chữ vàng viền nâu, không có bong bóng). Bước xóa chữ xếp loại "nền phức tạp" và tô lại CẢ khung chữ bằng màu lan từ xung quanh → mảng nhòe nâu che hình; chữ dịch đen có bóng mờ trắng trên nền nâu → rất khó đọc.
+- Sửa  (chỉ nhánh nền phức tạp): tìm "màu chữ" bằng histogram màu (16 mức/kênh) — màu chiếm ≥ 0,4 % khung chữ và nhiều gấp ≥ 4 lần ở dải viền; thêm các điểm sát nét chữ (≤ 3 px) có màu hiếm ở viền hoặc nhiều trong khung hơn hẳn ở viền (ruột chữ nhạt, quầng sáng); chỉ tô lại các điểm đó, hình vẽ giữa các nét giữ nguyên. Lời dẫn dày nhiều dòng trên hình nhiều chi tiết (bản mở rộng phủ > 60 % khung và < 50 % viền khớp mặt phẳng màu) thì chỉ xóa nét chữ. Quay về tô cả khung khi: điểm chữ < 4 % hoặc > 60 % khung, còn > 8 % điểm màu lạ không dính nét chữ, hoặc còn > 6 % điểm rất tối/sáng chưa xóa (chữ đen viền trắng thuần, màu trùng viền khung tranh).
+- : miếng vá nền phức tạp → chữ dịch trắng viền đen 1 px 8 hướng (nền sáng, độ sáng trung bình ≥ 170 → chữ đen viền trắng);  mới.
+- Kết quả xem ảnh (trước → sau): Yāo Shén Jì trang 11 lời dẫn giữa trang từ mảng nhòe nâu thành hình áo choàng còn rõ, chữ đọc được; dòng "I END UP SURVIVING" trên nền trời xóa sạch như cũ (3 lần thử đầu còn vết quầng sáng, đã sửa); Demon Queen trang 3 "ANCIENT FIST ABILITY" (đen viền trắng) quay về tô cả khung, không còn chấm đen. Cỡ chữ ô dịch Yāo Shén Jì: nhỏ nhất 12,1 px, trung vị 16,6 px (màn 900 px). , lint sạch.
+- Còn: Agyeogui Ending ch.64 một bong bóng có chữ dịch đặt phía trên, bong bóng để trống (bước xếp chữ 5H, không do đợt này); "「神工意匠」 sức mạnh của thần" giữ chữ Trung trong bản dịch; ảnh bìa credit có vài vết tô.

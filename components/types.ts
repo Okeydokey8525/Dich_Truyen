@@ -20,7 +20,9 @@ export type TranslationOverlay = {
   fillColor?: string
   textColor?: string
   // Miếng vá đã xóa nét chữ gốc (ảnh nhỏ, tọa độ theo ảnh gốc), đặt dưới chữ dịch.
-  patch?: { url: string; x: number; y: number; width: number; height: number; mode?: 'flat' | 'gradient' | 'complex' }
+  // `luma`: độ sáng trung bình (0–255) của khung chữ sau khi xóa, để chọn chữ trắng viền đen hay ngược lại
+  // khi nền là hình vẽ (đợt 5I-2).
+  patch?: { url: string; x: number; y: number; width: number; height: number; mode?: 'flat' | 'gradient' | 'complex'; luma?: number }
   textBox?: SelectionRect
   textBoxes?: SelectionRect[]
   // Đợt 5H: hình chữ nhật lớn nhất bên trong bong bóng thoại chứa chữ (tọa độ ảnh gốc), tính trên

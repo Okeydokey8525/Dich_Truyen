@@ -4,8 +4,10 @@ import type { SelectionRect } from '@/components/types'
 // Cây phân loại nền (đo trên dải viền quanh khung chữ, nơi gần như chỉ có nền):
 // - phẳng / chuyển màu: khớp một mặt phẳng màu (a + b·x + c·y cho từng kênh) → điểm ảnh lệch
 //   xa mặt phẳng là nét chữ → nới mask 1 px → tô bằng màu của mặt phẳng; phần nền giữ nguyên.
-// - phức tạp (hình vẽ, chấm tram, hiệu ứng): tô cả khung chữ bằng cách lan màu từ xung quanh
-//   vào (kim tự tháp thu nhỏ + làm mịn), giống inpainting Telea nhưng nhẹ, chạy ngay trên trình duyệt.
+// - phức tạp (hình vẽ, chấm tram, hiệu ứng): tìm "màu chữ" (màu có nhiều trong khung chữ mà hiếm ở
+//   dải viền: ruột chữ + viền chữ của lời dẫn viết thẳng lên tranh màu), chỉ tô lại các điểm đó bằng
+//   màu lan từ xung quanh (kim tự tháp thu nhỏ + làm mịn, giống inpainting Telea nhưng nhẹ), hình vẽ
+//   giữa các nét chữ giữ nguyên. Không tách được màu chữ thì tô cả khung chữ như trước.
 
 export type ErasePatch = {
   url: string
@@ -14,6 +16,8 @@ export type ErasePatch = {
   width: number
   height: number
   mode: 'flat' | 'gradient' | 'complex'
+  /** Độ sáng trung bình của khung chữ sau khi xóa (0–255). */
+  luma: number
 }
 
 const MAX_WORK_SIZE = 360
@@ -299,7 +303,111 @@ export function eraseTextPatch(
     }
     const tailRadius = Math.max(1, Math.round(scale * 2))
     const target = new Uint8Array(width * height)
+    // Đợt 5I-2: thử tách nét chữ theo màu. Lượng tử hóa 16 mức/kênh, so tần suất từng màu trong
+    // khung chữ với dải viền: màu chiếm ≥ 0,4 % khung chữ và nhiều gấp ≥ 4 lần ở viền là màu chữ.
+    const strokeMask = (() => {
+      const bins = 4096
+      const binOf = (index: number) => ((pixels[index * 4] >> 4) << 8) | ((pixels[index * 4 + 1] >> 4) << 4) | (pixels[index * 4 + 2] >> 4)
+      const ringHist = new Float32Array(bins)
+      const boxHist = new Float32Array(bins)
+      let boxCount = 0
+      for (const index of ring) ringHist[binOf(index)] += 1 / ring.length
+      for (let y = 0; y < height; y += 1) {
+        for (let x = 0; x < width; x += 1) if (inBox(x, y)) { boxHist[binOf(y * width + x)] += 1; boxCount += 1 }
+      }
+      if (boxCount < 16) return null
+      const textBin = new Uint8Array(bins)
+      for (let bin = 0; bin < bins; bin += 1) {
+        const share = boxHist[bin] / boxCount
+        if (share >= 0.004 && share > ringHist[bin] * 4 + 0.001) textBin[bin] = 1
+      }
+      const seed = new Uint8Array(width * height)
+      let seedCount = 0
+      for (let y = maskTop; y < maskBottom; y += 1) {
+        for (let x = maskLeft; x < maskRight; x += 1) {
+          const index = y * width + x
+          if (textBin[binOf(index)]) { seed[index] = 1; if (inBox(x, y)) seedCount += 1 }
+        }
+      }
+      // Ruột chữ nhạt, răng cưa, quầng sáng quanh chữ trải ra nhiều màu, mỗi màu ít: điểm nằm sát nét
+      // chữ đã tìm (≤ 3 px) có màu hiếm ở dải viền hoặc nhiều trong khung hơn hẳn ở
+      // viền cũng là chữ.
+      const rare = (index: number) => {
+        const bin = binOf(index)
+        return ringHist[bin] < 0.001 || boxHist[bin] / boxCount > ringHist[bin] * 1.5
+      }
+      const reach = Math.max(1, Math.round(scale * 3))
+      const strokeOnly = seed.slice()
+      const strokeCount = seedCount
+      const near = new Uint8Array(width * height)
+      for (let y = maskTop; y < maskBottom; y += 1) {
+        for (let x = maskLeft; x < maskRight; x += 1) {
+          if (!seed[y * width + x]) continue
+          for (let dy = -reach; dy <= reach; dy += 1) {
+            for (let dx = -reach; dx <= reach; dx += 1) {
+              const nx = x + dx
+              const ny = y + dy
+              if (nx >= maskLeft && ny >= maskTop && nx < maskRight && ny < maskBottom) near[ny * width + nx] = 1
+            }
+          }
+        }
+      }
+      let residual = 0
+      for (let y = maskTop; y < maskBottom; y += 1) {
+        for (let x = maskLeft; x < maskRight; x += 1) {
+          const index = y * width + x
+          if (seed[index] || !rare(index)) continue
+          if (near[index]) { seed[index] = 1; if (inBox(x, y)) seedCount += 1 } else if (inBox(x, y)) residual += 1
+        }
+      }
+      // Chọn mask: bản mở rộng xóa sạch cả quầng sáng quanh chữ. Khi nó phủ quá 60 % khung mà xung
+      // quanh là hình vẽ nhiều chi tiết (dưới một nửa dải viền khớp mặt phẳng màu), tô gần cả khung sẽ
+      // thành mảng nhòe → chỉ xóa đúng nét chữ để giữ hình; xung quanh gần phẳng (trời, nền nhạt) thì
+      // vẫn dùng bản mở rộng.
+      // Quá ít điểm: không có màu chữ riêng; nét chữ đã chiếm quá nửa khung: cả khung là một mảng màu
+      // lạ (không phải chữ); còn nhiều điểm màu lạ không dính nét chữ: tách màu không sạch. Ba trường
+      // hợp này tô cả khung như trước.
+      const strokeCoverage = strokeCount / boxCount
+      if (strokeCoverage < 0.04 || strokeCoverage > 0.6 || residual / boxCount > 0.08) return null
+      if (seedCount / boxCount > 0.6 && planeFit.fraction < 0.5) seed.set(strokeOnly)
+      // Chữ đen/trắng thuần (màu cũng có nhiều ở viền khung tranh, nền trắng) không tách được theo màu:
+      // còn > 6 % điểm rất tối/rất sáng trong khung chưa bị đánh dấu thì tô cả khung.
+      let extremeLeft = 0
+      for (let y = 0; y < height; y += 1) {
+        for (let x = 0; x < width; x += 1) {
+          const index = y * width + x
+          if (!inBox(x, y) || seed[index]) continue
+          const luma = 0.299 * pixels[index * 4] + 0.587 * pixels[index * 4 + 1] + 0.114 * pixels[index * 4 + 2]
+          if (luma < 50 || luma > 235) extremeLeft += 1
+        }
+      }
+      if (extremeLeft / boxCount > 0.06) return null
+      // Nới 2 px (theo ảnh gốc) để xóa cả răng cưa mờ quanh nét.
+      const radius = Math.max(1, Math.round(scale * 2))
+      const mask = new Uint8Array(width * height)
+      for (let y = 0; y < height; y += 1) {
+        for (let x = 0; x < width; x += 1) {
+          if (!seed[y * width + x]) continue
+          for (let dy = -radius; dy <= radius; dy += 1) {
+            for (let dx = -radius; dx <= radius; dx += 1) {
+              const nx = x + dx
+              const ny = y + dy
+              if (nx >= 0 && ny >= 0 && nx < width && ny < height) mask[ny * width + nx] = 1
+            }
+          }
+        }
+      }
+      return mask
+    })()
     for (let index = 0; index < width * height; index += 1) {
+      if (strokeMask) {
+        rgb[index * 3] = pixels[index * 4]
+        rgb[index * 3 + 1] = pixels[index * 4 + 1]
+        rgb[index * 3 + 2] = pixels[index * 4 + 2]
+        target[index] = strokeMask[index]
+        known[index] = strokeMask[index] ? 0 : 1
+        continue
+      }
       rgb[index * 3] = pixels[index * 4]
       rgb[index * 3 + 1] = pixels[index * 4 + 1]
       rgb[index * 3 + 2] = pixels[index * 4 + 2]
@@ -412,8 +520,20 @@ export function eraseTextPatch(
     }
   }
 
+  // Độ sáng trung bình của khung chữ sau khi xóa (để chọn màu chữ dịch trên nền hình vẽ).
+  let lumaSum = 0
+  let lumaCount = 0
+  for (let y = Math.max(0, Math.floor(boxTop)); y < Math.min(height, Math.ceil(boxBottom)); y += 1) {
+    for (let x = Math.max(0, Math.floor(boxLeft)); x < Math.min(width, Math.ceil(boxRight)); x += 1) {
+      const offset = (y * width + x) * 4
+      lumaSum += 0.299 * pixels[offset] + 0.587 * pixels[offset + 1] + 0.114 * pixels[offset + 2]
+      lumaCount += 1
+    }
+  }
+  const luma = lumaCount ? Math.round(lumaSum / lumaCount) : 128
+
   context.putImageData(imageData, 0, 0)
   // PNG (không nén mất dữ liệu): WebP/JPEG làm lệch màu nhẹ và lộ khung miếng vá.
   const url = canvas.toDataURL('image/png')
-  return { url, x: left, y: top, width: regionWidth, height: regionHeight, mode }
+  return { url, x: left, y: top, width: regionWidth, height: regionHeight, mode, luma }
 }
