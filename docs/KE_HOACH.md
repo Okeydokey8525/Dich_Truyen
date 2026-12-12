@@ -112,7 +112,7 @@ Số hiệu riêng, khác "Đợt 6 – Máy xử lý" bên dưới. Học từ 
 ### Đợt 8 – Bản dịch giống bản gốc – kế hoạch 12/12/2026
 Từ ảnh Lương chụp: chữ đè nhau, dịch cả tiêu đề/chữ hiệu ứng, mảng mờ hình chữ nhật trên tranh, chữ dọc/trang bìa, chữ dịch mảnh hơn chữ gốc. Làm theo thứ tự 8A → 8B → 8C → 8D.
 - **8A** [x] Gộp các dòng Lens trong cùng bong bóng: ngưỡng khoảng cách dòng trong `groupLensSegmentsStrict` theo cỡ chữ (1,1 × dòng thấp hơn, tối đa 3 % bề rộng trang) thay cho 28 px cố định. Truyện 4 khung ch.24: 41 → 18 đoạn gửi dịch, 6 → 0 cặp ô đè nhau.
-- **8B** [ ] Xóa chữ không để mảng mờ: miếng vá cắt theo hình bong bóng; trên tranh không tách được nét chữ thì không tô cả khung, chỉ đặt chữ dịch trắng viền đen.
+- **8B** [x] Xóa chữ không để mảng mờ: nền tranh không tách được màu chữ thì tách nét theo độ sáng (Otsu, chỉ các mảng nằm trọn trong vùng dòng chữ Lens), không tô cả khung nữa. Truyện yêu tinh ch.1: 50/51 khung chữ trên tranh trước bị tô cả khung → nay 0; Yāo Shén Jì ch.1: 49 khung, giữ được viền khung dẫn truyện.
 - **8C** [ ] Lọc thêm: tên truyện, dòng hướng dẫn đọc ("READ RIGHT TO LEFT"), tiếng cười lặp ("HEH HEH", "YEH"), chữ xoay/dọc ngoài bong bóng, trang bìa.
 - **8D** [ ] Cỡ và độ đậm theo chữ gốc: đo chiều cao dòng và độ dày nét, thêm 1–2 phông đậm có dấu tiếng Việt, tùy chọn "Phông theo truyện: Tự động".
 

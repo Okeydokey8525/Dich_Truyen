@@ -2219,7 +2219,7 @@ export default function useMangaTranslator() {
             }).map((item) => {
               const box = { x: item.x, y: item.y, width: item.width, height: item.height };
               const colors = sampleOverlayColors(cachedImage, box, width, height) ?? {};
-              const patch = eraseTextPatch(cachedImage, box, width, height);
+              const patch = eraseTextPatch(cachedImage, box, width, height, item.textBoxes);
               const bubbleBox = findBubbleInterior(
                 cachedImage, item.textBox ?? box, width, height, item.translatedText,
                 cached.overlays.filter((other) => other !== item).map((other) => other.textBox ?? other),
@@ -3201,7 +3201,10 @@ export default function useMangaTranslator() {
               if (!sourceImage) return {};
               const colors = sampleOverlayColors(sourceImage, expandedBox, sourceWidth, sourceHeight) ?? {};
               // Xóa nét chữ gốc theo loại nền; lỗi (ảnh khác nguồn...) thì giữ ô màu nền như cũ.
-              const patch = eraseTextPatch(sourceImage, expandedBox, sourceWidth, sourceHeight);
+              const patch = eraseTextPatch(sourceImage, expandedBox, sourceWidth, sourceHeight, segment.textBoxes);
+              if (patch?.method && process.env.NODE_ENV !== 'production') {
+                console.info('[Readora xóa chữ]', JSON.stringify({ text: segment.text.slice(0, 40), method: patch.method }));
+              }
               // Đợt 5H: vùng trong bong bóng để xếp chữ dịch (không tìm được thì xếp theo khung chữ như cũ).
               const bubbleBox = findBubbleInterior(
                 sourceImage, segment.textBox ?? segment.box, sourceWidth, sourceHeight, translatedText,
