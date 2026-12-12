@@ -37,6 +37,9 @@ const normalizeManga = (item: any, includedById?: Map<string, any>, coverSize: 2
     tags: (item.attributes?.tags || [])
       .map((tag: any) => tag.attributes?.name?.en || Object.values(tag.attributes?.name || {})[0])
       .filter(Boolean),
+    // Đợt 6C: mã thẻ và đối tượng để trang truyện nối sang trang thể loại.
+    tagIds: (item.attributes?.tags || []).map((tag: { id?: string }) => tag.id).filter(Boolean),
+    demographic: item.attributes?.publicationDemographic || null,
     cover: coverUrl(item.id, cover?.attributes?.fileName, coverSize),
     author: author?.attributes?.name || authorRelation?.attributes?.name || '',
   }
@@ -137,7 +140,7 @@ export async function GET(request: NextRequest) {
 
     if (action === 'detail') {
       const id = params.get('id')
-      if (!id) return NextResponse.json({ error: 'Thiáº¿u manga id' }, { status: 400 })
+      if (!id) return NextResponse.json({ error: 'Thiếu manga id' }, { status: 400 })
 
       const mangaResponse = await fetchJsonWithRetry(`${API}/manga/${encodeURIComponent(id)}?includes[]=cover_art&includes[]=author&includes[]=artist`)
       const manga = normalizeManga(mangaResponse.data, undefined, 512)
@@ -170,7 +173,9 @@ export async function GET(request: NextRequest) {
           return groups
         }, new Map()).values(),
       )
-      return NextResponse.json({ manga, chapters, chapterCount: chapters.length }, { headers: publicCacheHeaders(300) })
+      // Đợt 6C: lượt theo dõi + điểm (lỗi thì bỏ qua, trang vẫn hiện).
+      const stats = (await fetchStatistics([manga.id])).get(manga.id)
+      return NextResponse.json({ manga: { ...manga, follows: stats?.follows ?? null, rating: stats?.rating ?? null }, chapters, chapterCount: chapters.length }, { headers: publicCacheHeaders(300) })
     }
 
     const query = params.get('q')?.trim() || ''
@@ -203,12 +208,34 @@ export async function GET(request: NextRequest) {
       return { manga, total: typeof response.total === 'number' && response.total > 0 ? response.total : null, hasNextPage: manga.length === limit }
     }
     if (action === 'search') {
-      if (!query) return NextResponse.json({ manga: [] })
+      // Đợt 6C: tìm nâng cao. Không có từ khóa nhưng có bộ lọc vẫn trả danh sách.
+      // genres / exclude: slug trong lib/genres.ts (thẻ phải có TẤT CẢ thể loại chọn; đối tượng chọn nhiều = một trong số đó).
+      const list = (name: string) => (params.get(name) || '').split(',').map((value) => value.trim()).filter(Boolean)
+      const included = list('genres').map(genreBySlug).filter((genre): genre is NonNullable<typeof genre> => Boolean(genre))
+      const excluded = list('exclude').map(genreBySlug).filter((genre): genre is NonNullable<typeof genre> => Boolean(genre?.tagId))
+      const statuses = list('status').filter((value) => ['ongoing', 'completed', 'hiatus', 'cancelled'].includes(value))
+      const originMap: Record<string, string[]> = { ja: ['ja'], ko: ['ko'], zh: ['zh', 'zh-hk'] }
+      const origins = list('origin').flatMap((value) => originMap[value] ?? [])
+      const sortMap: Record<string, string> = { relevance: 'relevance', latest: 'latestUploadedChapter', popular: 'followedCount', rating: 'rating', newest: 'createdAt' }
+      const requestedSort = params.get('sort') || ''
+      const sort = sortMap[requestedSort] ? requestedSort : query ? 'relevance' : 'latest'
+      const order = sort === 'relevance' && !query ? sortMap.latest : sortMap[sort]
+      const hasFilters = included.length + excluded.length + statuses.length + origins.length > 0
+      if (!query && !hasFilters && !requestedSort) return NextResponse.json({ manga: [], total: 0, pageCount: 0, page: 0 })
+      const extra: Array<[string, string]> = []
+      included.forEach((genre) => {
+        if (genre.tagId) extra.push(['includedTags[]', genre.tagId])
+        if (genre.demographic) extra.push(['publicationDemographic[]', genre.demographic])
+      })
+      excluded.forEach((genre) => extra.push(['excludedTags[]', genre.tagId as string]))
+      statuses.forEach((status) => extra.push(['status[]', status]))
       const page = Math.max(0, Number.parseInt(params.get('page') || '0', 10) || 0)
       const pageSize = 24
-      const result = await fetchPagedList('relevance', page, pageSize, true)
-      const pageCount = result.total ? Math.max(1, Math.ceil(result.total / pageSize)) : undefined
-      return NextResponse.json({ ...result, query, page, pageSize, pageCount }, { headers: publicCacheHeaders(300) })
+      // MangaDex chỉ cho offset + limit ≤ 10000.
+      const maxPage = Math.floor(10000 / pageSize) - 1
+      const result = await fetchPagedList(order, Math.min(page, maxPage), pageSize, true, origins, extra)
+      const pageCount = result.total ? Math.min(maxPage + 1, Math.max(1, Math.ceil(result.total / pageSize))) : 0
+      return NextResponse.json({ ...result, query, sort, page, pageSize, pageCount }, { headers: publicCacheHeaders(300) })
     }
     if (action === 'category') {
       const categoryOrders: Record<string, string> = {

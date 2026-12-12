@@ -113,6 +113,7 @@ export default function ReadoraHeaderWithSources({ initialQuery = '', onQueryCha
       {/* Bảng thả xuống nằm ngoài dải cuộn ngang để không bị cắt trên điện thoại. */}
       {openMenu && <div id={`menu-${openMenu}`} className="absolute inset-x-0 top-full z-40 border-b border-line bg-surface text-ink shadow-xl">
         <div className="mx-auto max-h-[70vh] w-full max-w-[1440px] overflow-y-auto px-4 py-4 sm:px-8">
+          {openMenu === 'genre' && <Link href="/search?sort=popular" onClick={() => setOpenMenu(null)} className="mb-3 inline-flex items-center gap-1.5 rounded-lg bg-accent-soft px-3 py-2 text-sm font-bold text-accent-strong-fg hover:bg-accent-soft-2"><Search className="h-4 w-4" aria-hidden />Tìm nâng cao: chọn nhiều thể loại, tình trạng, nước</Link>}
           {openMenu === 'genre' ? GENRE_GROUPS.map((group) => (
             <div key={group.id} className="mb-4 last:mb-0">
               <p className="mb-2 text-xs font-bold uppercase tracking-wider text-muted-2">{group.label}</p>

@@ -475,3 +475,12 @@ Kiểm tra (local): tải lại trang ở chế độ tối vẫn tối, body `r
 - Trang chủ: từ 1280 px chia 2 cột (lưới 5 cột, 15 truyện + bảng Top bên phải); hẹp hơn thì bảng Top nằm giữa hai lưới. Điện thoại 2 cột ẩn truyện thứ 15 cho chẵn hàng.
 
 Số đo (local): Top tuần 01 One Piece 142,9 N theo dõi; Top tuần có 421 truyện (18 trang), Đánh giá cao 7512, Hành động 13124, Josei 2012 (84 trang). Chụp trang chủ sáng/tối, menu Thể loại (máy tính, điện thoại tối), Xếp hạng, trang Hành động, Top tuần. `tsc` sạch; lint không thêm lỗi (route.ts vẫn 33 lỗi `any` cũ).
+
+## 12/12/2026 – Đợt 6C: tìm nâng cao, thẻ thể loại trên trang truyện
+
+- `/api/mangadex?action=search` nhận thêm `genres`, `exclude` (slug trong `lib/genres.ts`), `status` (ongoing/completed/hiatus/cancelled), `origin` (ja/ko/zh), `sort` (relevance/latest/popular/rating/newest). Không có từ khóa nhưng có bộ lọc vẫn trả danh sách. Số trang giới hạn 416 vì MangaDex chỉ cho offset + limit ≤ 10000. Thể loại chọn nhiều = truyện có tất cả; đối tượng chọn nhiều = một trong số đó; đối tượng không loại trừ được.
+- `/search`: bảng lọc (ô tên, sắp xếp, tình trạng, nước, 42 thể loại bấm 3 trạng thái chọn ✓ / loại trừ ✕ / bỏ). Bộ lọc nằm trên URL nên chia sẻ link, bấm Quay lại vẫn giữ. Điện thoại: bộ lọc gập dưới nút "Bộ lọc (n)". Kết quả dùng chung ô truyện có nút theo dõi. Bỏ `setState` trong effect (kết quả gắn với khóa URL).
+- Menu Thể loại ▾ có lối vào "Tìm nâng cao".
+- Trang truyện: thẻ có trong `lib/genres.ts` và đối tượng (Shounen…) bấm được, mở `/the-loai/[slug]`; thêm số người theo dõi và điểm từ `/statistics/manga` (`detail` trả `follows`, `rating`; `normalizeManga` trả thêm `tagIds`, `demographic`). Sửa lỗi "Thiếu manga id" bị hỏng mã.
+
+Số đo (local): Hành động + Hoàn thành + Hàn, không Lãng mạn, theo dõi nhiều → 668 truyện (đầu: Solo Leveling); Chuyển sinh + Võ thuật + Đang ra + Trung, không Lãng mạn → 86; Shoujo không Lãng mạn, điểm cao → 1336; "one piece" → 29. Solo Leveling: 321.249 người theo dõi, ★ 9,32. Lần chụp đầu có 2 ảnh bìa 502 qua `/api/image-proxy`, gọi lại đều 200 (lỗi tạm thời, bộ chuyển ảnh không đổi). `tsc` sạch; lint `search/page.tsx` sạch, route.ts vẫn 33 lỗi `any` cũ.

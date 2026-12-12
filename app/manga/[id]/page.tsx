@@ -1,15 +1,16 @@
 'use client'
 
 import Link from 'next/link'
-import { Bell, BellRing, LoaderCircle, Search } from 'lucide-react'
+import { Bell, BellRing, LoaderCircle, Search, Star, Users } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import ReadoraHeader from '@/components/ReadoraHeaderWithSources'
 import MangaDescription from '@/components/MangaDescription'
 import { languageName, statusName, tagName } from '@/lib/viLabels'
 import { chapterKeys, resumeHref, setFollow, useLibrary } from '@/lib/library'
+import { GENRES } from '@/lib/genres'
 
 type Chapter = { id: string; chapter: string; title: string; volume: string | null; language: string | null; pages: number; url?: string }
-type Manga = { id: string; title: string; description: string; cover: string | null; tags: string[]; year: number | null; status: string | null; source?: string; sourceUrl?: string }
+type Manga = { id: string; title: string; description: string; cover: string | null; tags: string[]; tagIds?: string[]; demographic?: string | null; follows?: number | null; rating?: number | null; year: number | null; status: string | null; source?: string; sourceUrl?: string }
 
 export default function MangaDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const [manga, setManga] = useState<Manga | null>(null)
@@ -52,6 +53,7 @@ export default function MangaDetailPage({ params }: { params: Promise<{ id: stri
   if (loading) return <main className="flex min-h-screen items-center justify-center bg-page text-ink-soft"><LoaderCircle className="mr-2 h-5 w-5 animate-spin" />Đang tải...</main>
   if (error || !manga) return <main className="min-h-screen bg-page p-8 text-red-700 dark:text-red-300">{error || 'Không tìm thấy truyện'}</main>
 
+  const demographicGenre = manga.demographic ? GENRES.find((item) => item.demographic === manga.demographic) : undefined
   const history = library.history[manga.id]
   const followed = Boolean(library.follows[manga.id])
   const readKeys = new Set(library.read[manga.id] ?? [])
@@ -93,7 +95,20 @@ export default function MangaDetailPage({ params }: { params: Promise<{ id: stri
           <div className="self-center">
             <p className="text-sm uppercase tracking-[0.25em] text-muted">{manga.source === 'rawkuma' ? 'Truyện từ Rawkuma' : 'Truyện từ MangaDex'}</p>
             <h1 className="mt-3 text-4xl font-black leading-tight text-ink sm:text-5xl">{manga.title}</h1>
-            <div className="mt-4 flex flex-wrap gap-2">{manga.tags.map((tag) => <span key={tag} className="rounded-full bg-surface px-3 py-1 text-xs text-ink-2">{tagName(tag)}</span>)}</div>
+            {/* Đợt 6C: thẻ có trong lib/genres.ts thì bấm được, mở trang thể loại. */}
+            <div className="mt-4 flex flex-wrap gap-2">
+              {demographicGenre && <Link href={`/the-loai/${demographicGenre.slug}`} className="rounded-full border border-accent-line bg-accent-soft px-3 py-1 text-xs font-semibold text-accent-strong-fg hover:bg-accent-soft-2">{demographicGenre.name}</Link>}
+              {manga.tags.map((tag, index) => {
+                const genre = GENRES.find((item) => item.tagId && item.tagId === manga.tagIds?.[index])
+                return genre
+                  ? <Link key={tag} href={`/the-loai/${genre.slug}`} className="rounded-full border border-line bg-surface px-3 py-1 text-xs text-ink-2 hover:border-accent hover:text-accent-fg">{genre.name}</Link>
+                  : <span key={tag} className="rounded-full bg-surface px-3 py-1 text-xs text-muted">{tagName(tag)}</span>
+              })}
+            </div>
+            {(typeof manga.follows === 'number' || typeof manga.rating === 'number') && <p className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-ink-soft">
+              {typeof manga.follows === 'number' && <span className="flex items-center gap-1.5"><Users className="h-4 w-4 text-accent-fg" aria-hidden /><b className="text-ink">{manga.follows.toLocaleString('vi-VN')}</b> người theo dõi trên MangaDex</span>}
+              {typeof manga.rating === 'number' && <span className="flex items-center gap-1.5"><Star className="h-4 w-4 fill-[#e0a100] text-[#e0a100]" aria-hidden /><b className="text-ink">{manga.rating.toLocaleString('vi-VN', { maximumFractionDigits: 2 })}</b>/10</span>}
+            </p>}
           </div>
           <div className="sm:col-span-2">
             <MangaDescription text={manga.description} />

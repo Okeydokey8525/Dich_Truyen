@@ -102,7 +102,7 @@ Chia 4 phần (Lương duyệt 05/12, làm 5A trước):
 Số hiệu riêng, khác "Đợt 6 – Máy xử lý" bên dưới. Học từ TruyenQQ (truyenqqko.com) và NetTruyen (hinettruyen.com) mà Lương hay đọc; không học quảng cáo che màn hình và link cá cược.
 - **6A** [x] Sáng/tối: nút Sáng → Tối → Theo máy trên thanh đầu trang, lưu `localStorage` `readora-theme`, script trong `<head>` đặt `data-theme` trước khi vẽ (không chớp). Màu theo vai trò trong `app/globals.css` (bg-page, bg-surface, text-ink, text-muted, border-line, bg-accent…), đổi 286 chỗ màu cứng ở thanh đầu trang, trang chủ, danh mục, trang truyện, tìm kiếm, tủ truyện, nguồn, giới thiệu, ủng hộ, quyền riêng tư, chân trang.
 - **6B** [x] Thanh đầu trang + trang chủ: menu Thể loại ▾ (42 mục: 22 thể loại, 16 chủ đề, 4 đối tượng) và Xếp hạng ▾ (6 bảng), Lịch sử / Theo dõi, cột Top tuần/tháng/mọi lúc (MangaDex `followedCount` + `/statistics/manga`), ô truyện hiện 3 chương mới, trang `/the-loai/[slug]`.
-- **6C** [ ] Tìm nâng cao (thể loại, tình trạng, sắp xếp, phân trang); trang truyện thêm thẻ thể loại bấm được, số người theo dõi.
+- **6C** [x] Tìm nâng cao (thể loại có/loại trừ, tình trạng, nước, sắp xếp, phân trang, bộ lọc nằm trên URL); trang truyện thêm thẻ thể loại bấm được, số người theo dõi và điểm.
 - **6D** [ ] Trang đọc: phím ← → chuyển chương, nút báo lỗi chương (ô chọn chương và thanh dưới đáy đã có).
 - **6E** [ ] Sáng/tối cho trình sửa bản dịch và các phần còn màu cứng trong `ReaderPage`/`PreviewCanvas`.
 - **7A** [ ] Dịch gộp cả trang một lần gửi (Google thấy cả đoạn hội thoại), tách lại theo dòng, lệch số dòng thì dịch từng câu; đổi khóa cache trang/bộ nhớ dịch.
