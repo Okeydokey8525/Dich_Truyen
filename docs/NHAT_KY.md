@@ -600,3 +600,15 @@ Lương gửi ảnh truyện 4 khung "Guardian Tales – Kanterbury Days!" ch.24
   - FCP/LCP đo trong khung trình duyệt bị ẩn nên không tin cậy, không ghi.
 - Kiểm tra (bản build production ở máy, cổng 3011): menu Thể loại/Xếp hạng nền đặc (trắng / #181b24), z-index 40, đóng bằng Esc và bấm ra ngoài; Sáng/Tối/Theo máy đổi đúng trên trang chủ, chi tiết truyện, `/support`, `/tu-truyen`, `/the-loai/hanh-dong`; đầu trang dính có nền đặc khi cuộn; điện thoại 375 px. `tsc` sạch; lint các tệp sửa không có lỗi mới (2 lỗi `set-state-in-effect` ở dòng 40/43 của header có từ trước).
 - Còn: phải build lại trên Vercel mới hết lỗi trên web thật (đẩy lên `ca-nhan` main hoặc Redeploy bỏ cache). Mở thẳng liên kết trang đọc (`/?reader=1…`) sẽ thấy khung trang chủ chớp một lúc trước khi trang đọc tải.
+
+## 12/12/2026 – Đợt 8E: chữ dịch lấp chỗ trống trong bong bóng
+
+Lương góp ý (ảnh truyện 4 khung trên Vercel sau 8D): chữ dịch nhỏ, bong bóng còn dư nhiều khoảng trống ở dưới; muốn chữ to ra cho vừa khít, dư một chút.
+
+- Nguyên nhân: 8D đặt trần cỡ chữ trong bong bóng đúng bằng cỡ chữ gốc → bản dịch tiếng Việt ngắn hơn chỉ chiếm ~50–60 % chiều cao bong bóng.
+- Sửa (`components/overlayLayout.ts`, chỉ nhánh `fitBubble` — cả hai chế độ đọc dùng nhánh này):
+  - Trần = 1,5 × cỡ chữ gốc (tối đa 8 % bề rộng trang), không nhỏ hơn 1,3 × cỡ sàn; vẫn chọn cỡ lớn nhất còn vừa nên câu ngắn không phình quá 1,5 lần.
+  - Khối chữ chiếm tối đa 88 % chiều cao trong bong bóng (`BUBBLE_FILL`), chừa lề trên/dưới.
+  - Khối chữ không được nới quá khung chữ gốc 35 % chiều cao mỗi phía: lượt đầu chương Agyeogui Ending ch.64 có hai bong bóng vẽ chồng, vùng tô loang của bong bóng trên lấn sang bong bóng dưới → chữ to ra đè lên nhau (1 cặp); thêm giới hạn này thì hết.
+- Đo (local, cỡ chữ trung vị): truyện 4 khung 19 → 24 px (0 cặp đè, 0 tràn); Agyeogui Ending 37 → 51 px, 0 cặp đè; truyện yêu tinh 14,8 → 20,2 px; ORV 31 → 43 px; Yāo Shén Jì 17,1 → 18,2 px. "Ô tràn" công cụ đo báo là lệch 3–4 px chiều cao do dấu tiếng Việt, mắt không thấy. Cỡ điện thoại (375 px): chữ vẫn đọc được.
+- Còn: ô không tìm được hình bong bóng (bong bóng chạm khung tranh, ví dụ "Điều 1.1…", "Tôi yêu cầu bạn…" ở truyện 4 khung) vẫn xếp theo khung chữ gốc nên chưa lấp được; trên điện thoại các ô này dùng cỡ sàn và hơi lấn ra mép bong bóng.

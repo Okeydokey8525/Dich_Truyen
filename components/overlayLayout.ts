@@ -13,6 +13,9 @@ let measuringContext: CanvasRenderingContext2D | null | undefined
 // Nơi vẽ dùng `overlayLines.get(style) ?? overlay.translatedText` (style có whiteSpace: 'pre').
 export const overlayLines = new WeakMap<object, string>()
 
+// Đợt 8E: phần chiều cao trong bong bóng mà khối chữ dịch được chiếm tối đa.
+const BUBBLE_FILL = 0.88
+
 const getMeasuringContext = () => {
   if (measuringContext === undefined) {
     measuringContext = typeof document === 'undefined'
@@ -154,15 +157,18 @@ export const computeOverlayStyle = (
     // Trừ hao ~4 % vì trang hiển thị có giãn chữ 0,01em mà canvas đo không tính.
     availableWidth = Math.max(4, (bubbleWidth - inset * 2) * 0.96)
     availableHeight = Math.max(4, bubbleHeight - inset * 2)
+    // Đợt 8E: khối chữ chiếm tối đa ~88 % chiều cao trong bong bóng (dư một chút, không sát viền).
+    const fillHeight = availableHeight * BUBBLE_FILL
     const bubbleFloor = Math.min(preferredFontSize, Math.max(9 * fontScale, minimumFontSize * 0.9))
     // Trong bong bóng còn chỗ thì cho chữ to hơn cỡ dòng chữ gốc, tới 1,3 lần cỡ sàn (≤ 22 px × hệ số).
-    // Đợt 8D: có cỡ chữ gốc thì trần là cỡ đó (chỉ nâng tới 1,15 lần cỡ sàn cho dễ đọc trên điện thoại).
+    // Đợt 8E (sửa 8D): có cỡ chữ gốc thì được phóng to tới 1,5 lần cỡ đó (tối đa 8 % bề rộng trang) để
+    // lấp chỗ trống trong bong bóng; cỡ thật là cỡ lớn nhất còn vừa, nên câu ngắn không phình quá 1,5 lần.
     const bubbleCap = sourceFontSize > 0
-      ? Math.max(preferredFontSize, minimumFontSize * 1.15)
+      ? Math.min(displaySize.width * 0.08 * fontScale, Math.max(preferredFontSize * 1.5, minimumFontSize * 1.3))
       : Math.min(22 * fontScale, Math.max(preferredFontSize, minimumFontSize * 1.3))
     let bubbleFont = bubbleCap
     let bubbleMeasured = measureText(bubbleFont)
-    while (bubbleFont > bubbleFloor && bubbleMeasured.height > availableHeight) {
+    while (bubbleFont > bubbleFloor && bubbleMeasured.height > fillHeight) {
       bubbleFont = Math.max(bubbleFloor, bubbleFont - 0.5)
       bubbleMeasured = measureText(bubbleFont)
     }
@@ -170,7 +176,11 @@ export const computeOverlayStyle = (
     // Dùng khi cho chữ to bằng hoặc hơn cách hình chữ nhật, hoặc khi cách đó phải nới khung.
     const shaped = overlay.bubbleBox.shape
       ? layoutInShape(overlay.bubbleBox.shape, overlay.translatedText, scaleX, scaleY, fontFamily, fontWeight, bubbleCap, bubbleFloor,
-        overlay.bubbleBox.shape.open ? ((overlay.textBox ?? overlay).y + (overlay.textBox ?? overlay).height / 2) * scaleY : undefined)
+        {
+          top: (overlay.textBox ?? overlay).y * scaleY,
+          bottom: ((overlay.textBox ?? overlay).y + (overlay.textBox ?? overlay).height) * scaleY,
+          center: Boolean(overlay.bubbleBox.shape.open),
+        })
       : null
     if (shaped && (shaped.fontSize >= bubbleFont || bubbleMeasured.height > availableHeight)) {
       const style = {
@@ -268,8 +278,10 @@ const layoutInShape = (
   fontWeight: number,
   maxFont: number,
   minFont: number,
-  // Tâm dọc mong muốn (hình cụt ở mép ảnh): khối chữ đặt quanh đây, vẫn nằm trong hình.
-  anchorY?: number,
+  // Khung chữ gốc theo chiều dọc. `center` (hình cụt ở mép ảnh): khối chữ đặt quanh tâm khung này thay vì
+  // tâm hình. Đợt 8E: hình tô loang có thể lấn sang bong bóng vẽ chồng bên cạnh, nên khối chữ chỉ được
+  // nới quá khung chữ gốc 35 % chiều cao mỗi phía.
+  anchor?: { top: number; bottom: number; center: boolean },
 ) => {
   const context = getMeasuringContext()
   const words = text.split(/\s+/).filter(Boolean)
@@ -295,16 +307,20 @@ const layoutInShape = (
     }
     return Math.max(0, width)
   }
+  // Đợt 8E: chừa ~6 % chiều cao hình ở trên và dưới để chữ không sát viền bong bóng.
+  const margin = (shapeBottom - rowTop) * (1 - BUBBLE_FILL) / 2
+  const anchorY = anchor?.center ? (anchor.top + anchor.bottom) / 2 : undefined
+  const reach = anchor ? (anchor.bottom - anchor.top) * 0.35 : 0
+  const usableTop = anchor ? Math.max(rowTop + margin, anchor.top - reach) : rowTop + margin
+  const usableBottom = anchor ? Math.min(shapeBottom - margin, anchor.bottom + reach) : shapeBottom - margin
   for (let fontSize = maxFont; fontSize >= minFont - 0.001; fontSize -= 0.5) {
     const lineHeight = fontSize * 1.15
     const scale = fontSize / 100
     const sidePad = fontSize * 0.3
-    const maxLines = Math.floor((shapeBottom - rowTop) / lineHeight)
+    const maxLines = Math.floor((usableBottom - usableTop) / lineHeight)
     for (let lineCount = 1; lineCount <= Math.min(maxLines, words.length); lineCount += 1) {
       const half = (lineCount * lineHeight) / 2
-      const centerY = anchorY === undefined
-        ? shapeCenterY
-        : Math.min(shapeBottom - half, Math.max(rowTop + half, anchorY))
+      const centerY = Math.min(usableBottom - half, Math.max(usableTop + half, anchorY ?? shapeCenterY))
       const blockTop = centerY - half
       const limits: number[] = []
       for (let i = 0; i < lineCount; i += 1) {
