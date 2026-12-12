@@ -1,5 +1,6 @@
 import type { BubbleShape, TranslationOverlay } from '@/components/types'
 import { COMIC_FONT_FAMILY, COMIC_FONT_WEIGHT } from '@/lib/readerFonts'
+import { sourceStrokeEm } from '@/components/sourceTextStyle'
 
 export type Size = { width: number; height: number }
 
@@ -69,6 +70,9 @@ export const computeOverlayStyle = (
   const fontFamily = options?.fontFamily || OVERLAY_FONT_FAMILY
   const fontWeight = options?.fontWeight ?? (fontFamily === COMIC_FONT_FAMILY ? COMIC_FONT_WEIGHT : 600)
   const fontScale = options?.fontScale ?? 1
+  // Đợt 8D: chữ gốc đậm thì tô thêm viền cùng màu chữ cho nét dày lên (Patrick Hand chỉ có độ đậm 400).
+  const strokeEm = sourceStrokeEm(overlay.sourceStyle?.stroke)
+  const strokeStyle = strokeEm > 0.005 ? { WebkitTextStroke: `${strokeEm}em currentColor` } : {}
   // Nội dung có padding riêng khi hiển thị. Trừ phần đó ra trước
   // khi đo, nếu không phép đo sẽ luôn rộng/cao hơn vùng thật.
   const contentPaddingX = exactTextRegion ? 8 : 32
@@ -125,7 +129,13 @@ export const computeOverlayStyle = (
   const sourceLineCount = Math.max(1, overlay.textBoxes?.length ?? 1)
   const sourceLineHeight = Math.max(10, scaledHeight / sourceLineCount)
   // Vẫn thu nhỏ dần cho vừa khung bên dưới, nên chữ lớn chỉ lớn khi khung còn chỗ.
-  const preferredFontSize = Math.min(22 * fontScale, Math.max(12, sourceLineHeight * 0.92) * fontScale)
+  // Đợt 8D: biết cỡ chữ gốc (dòng Lens) thì theo đúng cỡ đó, kể cả chữ to (tiếng hét, lời dẫn lớn),
+  // tối đa 8 % bề rộng trang; không biết thì như cũ (≤ 22 px). Khung dòng Lens chỉ cao cỡ thân chữ in hoa,
+  // chữ hoa của Patrick Hand cao ~0,7 cỡ phông → nhân 1,2 để chữ dịch nhìn cao bằng chữ gốc.
+  const sourceFontSize = overlay.sourceStyle ? overlay.sourceStyle.fontSize * scaleY * 1.2 : 0
+  const preferredFontSize = sourceFontSize > 0
+    ? Math.min(displaySize.width * 0.08, Math.max(12, sourceFontSize)) * fontScale
+    : Math.min(22 * fontScale, Math.max(12, sourceLineHeight * 0.92) * fontScale)
   let fontSize = preferredFontSize
   let measured = measureText(fontSize)
   // Đợt 5G: cỡ chữ tối thiểu theo bề rộng trang đang hiển thị (~1,6 %, trong khoảng 10–13 px,
@@ -146,7 +156,10 @@ export const computeOverlayStyle = (
     availableHeight = Math.max(4, bubbleHeight - inset * 2)
     const bubbleFloor = Math.min(preferredFontSize, Math.max(9 * fontScale, minimumFontSize * 0.9))
     // Trong bong bóng còn chỗ thì cho chữ to hơn cỡ dòng chữ gốc, tới 1,3 lần cỡ sàn (≤ 22 px × hệ số).
-    const bubbleCap = Math.min(22 * fontScale, Math.max(preferredFontSize, minimumFontSize * 1.3))
+    // Đợt 8D: có cỡ chữ gốc thì trần là cỡ đó (chỉ nâng tới 1,15 lần cỡ sàn cho dễ đọc trên điện thoại).
+    const bubbleCap = sourceFontSize > 0
+      ? Math.max(preferredFontSize, minimumFontSize * 1.15)
+      : Math.min(22 * fontScale, Math.max(preferredFontSize, minimumFontSize * 1.3))
     let bubbleFont = bubbleCap
     let bubbleMeasured = measureText(bubbleFont)
     while (bubbleFont > bubbleFloor && bubbleMeasured.height > availableHeight) {
@@ -172,6 +185,7 @@ export const computeOverlayStyle = (
         fontWeight,
         lineHeight: 1.15,
         letterSpacing: '0.01em',
+        ...strokeStyle,
       }
       overlayLines.set(style, shaped.lines.join('\n'))
       return style
@@ -194,6 +208,7 @@ export const computeOverlayStyle = (
       fontWeight,
       lineHeight: 1.15,
       letterSpacing: '0.01em',
+      ...strokeStyle,
     }
   }
   while (fontSize > minimumFontSize && measured.height > availableHeight) {
@@ -237,6 +252,7 @@ export const computeOverlayStyle = (
     fontWeight,
     lineHeight: 1.15,
     letterSpacing: '0.01em',
+    ...strokeStyle,
   }
 }
 

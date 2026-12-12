@@ -28,6 +28,9 @@ export type TranslationOverlay = {
   // Đợt 5H: hình chữ nhật lớn nhất bên trong bong bóng thoại chứa chữ (tọa độ ảnh gốc), tính trên
   // trình duyệt; có thì chế độ cuộn dọc xếp chữ dịch vào đây. Không lưu vào cache dùng chung.
   bubbleBox?: SelectionRect & { shape?: BubbleShape }
+  // Đợt 8D: cỡ chữ gốc (px ảnh gốc, cạnh ngắn trung vị của dòng Lens) và độ dày nét / chiều cao dòng,
+  // đo trên trình duyệt (components/sourceTextStyle.ts); không lưu vào cache dùng chung.
+  sourceStyle?: { fontSize: number; stroke: number }
 }
 
 // Đợt 5H-2: bề rộng thật của bong bóng ở từng hàng (tọa độ ảnh gốc), quanh cột tâm khung chữ:

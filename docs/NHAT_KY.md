@@ -568,3 +568,16 @@ Lương gửi ảnh truyện 4 khung "Guardian Tales – Kanterbury Days!" ch.24
 - Lượt 1: "HUH...?" trong ORV và truyện yêu tinh bị bỏ nhầm → thêm điều kiện dấu hỏi. Bìa thứ hai của truyện yêu tinh (tên truyện bị tách "ドゥーフの", "最強拳力") chưa được nhận là bìa → đổi sang cộng dồn số chữ.
 - Đo (local): truyện 4 khung ch.24: 18 → 11 đoạn gửi dịch, 10 → 7 ô dịch (bỏ tiêu đề, READ RIGHT TO LEFT, 3 × YEH, HMM; HEH HEH nằm chung với tiêu đề). Truyện yêu tinh ch.1: bỏ 2 câu giới thiệu trên bìa, "HUH...?" giữ. ORV 16 ô, Agyeogui Ending 41, Demon 15, Yāo Shén Jì 29 (bỏ thêm tên truyện tiếng Anh trên bìa) — số ô dịch không đổi ngoài các chữ kể trên, 0 cặp đè nhau. Bộ thử chữ cũ 31/31 và 20/20 đúng, `tsc` và lint sạch.
 - Còn: "¡READ IT ALL NIGHT!" vẽ trên tranh truyện 4 khung vẫn dịch (là câu có nghĩa); chữ chú thích trên tranh vẫn dịch theo mặc định. Không cần đổi khóa cache trang: bộ lọc chạy lại trên máy khi đọc từ cache.
+
+## 12/12/2026 – Đợt 8D: cỡ chữ và độ đậm theo chữ gốc
+
+Ảnh Lương gửi: chữ gốc đậm nhưng chữ dịch mảnh; cỡ chữ dịch không giống chữ gốc (tiếng hét to bị thu nhỏ).
+
+- Nguyên nhân: cỡ chữ dịch tính từ khung chữ chia số dòng rồi chặn cứng ≤ 22 px (trong bong bóng còn nâng tới 1,3 × cỡ sàn) → chữ gốc to cỡ nào cũng ra ~17–22 px; Patrick Hand chỉ có độ đậm 400.
+- Sửa:
+  - `components/sourceTextStyle.ts` (mới): `measureSourceText` đo cỡ chữ gốc (cạnh ngắn trung vị của dòng Lens) và độ dày nét / chiều cao dòng (Otsu trong khung dòng, nét = lớp ít điểm hơn, độ dày tại mỗi điểm = min đoạn ngang/dọc, lấy trung vị; đo tối đa 4 dòng). Chạy trên trình duyệt ở cả lần quét mới và trang lấy từ cache, gắn vào `overlay.sourceStyle`, không lưu cache dùng chung.
+  - `overlayLayout.ts`: có `sourceStyle` thì cỡ ưu tiên = 1,2 × dòng gốc trên màn hình (khung dòng Lens chỉ cao cỡ thân chữ in hoa, chữ hoa Patrick Hand cao ~0,7 cỡ phông), tối thiểu 12 px, tối đa 8 % bề rộng trang; trần trong bong bóng = cỡ đó (chỉ nâng tới 1,15 × cỡ sàn). Không có thì như cũ.
+  - Độ đậm: đo thật chữ thoại thường (truyện yêu tinh) 0,15–0,19 dòng, chữ đậm (truyện 4 khung) 0,17–0,28 → chồng nhau nên không chia ngưỡng; chữ dịch được tô viền cùng màu `-webkit-text-stroke` = (độ dày − 0,13) × 0,6 em, tối đa 0,06 em (`sourceStrokeEm`).
+- Lượt 1 nhân 0,9 × dòng gốc: chữ dịch truyện 4 khung nhỏ hẳn đi → đổi sang 1,2.
+- Đo (local): truyện 4 khung: chữ dịch đậm, cao gần bằng chữ gốc. Webtoon (ORV, Agyeogui Ending): cỡ trung vị 22 → 31 / 37 px (chữ gốc webtoon vốn to, vẫn nằm trong bong bóng); Yāo Shén Jì 16,6 → 17,1 px. Tiếng hét "Mất trí nhớ!?", "Là tôi!!" to như bản gốc. Không ô nào đè nhau; vài ô bị đánh dấu "tràn" vài px nhưng vẫn trong bong bóng. `tsc`, lint các file sửa sạch.
+- Còn: chưa có phông chữ Việt đậm kiểu truyện tranh riêng (đang tô viền để giả đậm); chế độ từng trang dùng chung cách tính này.

@@ -4,6 +4,7 @@ import { computeOverlayStyle, computePatchStyle } from "@/components/overlayLayo
 import { sampleOverlayColors } from "@/components/overlayPaint";
 import { eraseTextPatch } from "@/components/textEraser";
 import { findBubbleInterior } from "@/components/bubbleFit";
+import { measureSourceText } from "@/components/sourceTextStyle";
 import { isLatinTextInNonLatinChapter, isUntranslated } from "@/components/translationFilters";
 import { buildNonDialogueContext, classifyNonDialogue, type NonDialogueExplain } from "@/components/sfxFilter";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -2224,6 +2225,7 @@ export default function useMangaTranslator() {
                 cachedImage, item.textBox ?? box, width, height, item.translatedText,
                 cached.overlays.filter((other) => other !== item).map((other) => other.textBox ?? other),
               );
+              const sourceStyle = measureSourceText(cachedImage, item.textBoxes, width, height);
               return {
                 ...item,
                 id: createOverlayId(scanImage.id, box),
@@ -2231,6 +2233,7 @@ export default function useMangaTranslator() {
                 ...colors,
                 ...(patch ? { patch } : {}),
                 ...(bubbleBox ? { bubbleBox } : {}),
+                ...(sourceStyle ? { sourceStyle } : {}),
               };
             });
             if (cachedSkipped.length) console.info('[Readora lọc thoại] bỏ qua:', JSON.stringify(cachedSkipped));
@@ -3210,7 +3213,9 @@ export default function useMangaTranslator() {
                 sourceImage, segment.textBox ?? segment.box, sourceWidth, sourceHeight, translatedText,
                 segments.filter((other) => other !== segment).map((other) => other.textBox ?? other.box),
               );
-              return { ...colors, ...(patch ? { patch } : {}), ...(bubbleBox ? { bubbleBox } : {}) };
+              // Đợt 8D: cỡ và độ dày nét chữ gốc để chữ dịch giống bản gốc.
+              const sourceStyle = measureSourceText(sourceImage, segment.textBoxes, sourceWidth, sourceHeight);
+              return { ...colors, ...(patch ? { patch } : {}), ...(bubbleBox ? { bubbleBox } : {}), ...(sourceStyle ? { sourceStyle } : {}) };
             })(),
             textBox: segment.textBox ?? segment.box,
             textBoxes: segment.textBoxes ?? [segment.textBox ?? segment.box],
