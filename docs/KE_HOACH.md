@@ -104,7 +104,7 @@ Số hiệu riêng, khác "Đợt 6 – Máy xử lý" bên dưới. Học từ 
 - **6B** [x] Thanh đầu trang + trang chủ: menu Thể loại ▾ (42 mục: 22 thể loại, 16 chủ đề, 4 đối tượng) và Xếp hạng ▾ (6 bảng), Lịch sử / Theo dõi, cột Top tuần/tháng/mọi lúc (MangaDex `followedCount` + `/statistics/manga`), ô truyện hiện 3 chương mới, trang `/the-loai/[slug]`.
 - **6C** [x] Tìm nâng cao (thể loại có/loại trừ, tình trạng, nước, sắp xếp, phân trang, bộ lọc nằm trên URL); trang truyện thêm thẻ thể loại bấm được, số người theo dõi và điểm.
 - **6D** [x] Trang đọc: phím ← → chuyển chương, nút báo lỗi chương (lưu vào Redis `rp:v1`) ở thanh trên và cuối chương (ô chọn chương và thanh dưới đáy đã có).
-- **6E** [ ] Sáng/tối cho trình sửa bản dịch và các phần còn màu cứng trong `ReaderPage`/`PreviewCanvas`.
+- **6E** [x] Trang đọc/trang sửa theo nút Sáng/Tối (nền đọc mặc định "Theo giao diện"), cột phải trang chủ thêm "Truyện mới lên MangaDex" + "Thể loại nổi bật", mục Đề xuất chấm điểm theo gu từ tủ truyện (`action=recommend`).
 - **7A** [ ] Dịch gộp cả trang một lần gửi (Google thấy cả đoạn hội thoại), tách lại theo dòng, lệch số dòng thì dịch từng câu; đổi khóa cache trang/bộ nhớ dịch.
 - **7B** [ ] Giữ tên riêng theo từng bộ truyện.
 - **7C** [ ] (tùy chọn) AI có gói miễn phí dịch theo ngữ cảnh, cần kiểm tra giới hạn trước.

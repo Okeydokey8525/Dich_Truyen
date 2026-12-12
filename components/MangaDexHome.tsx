@@ -1,15 +1,17 @@
 'use client'
 
 import Link from 'next/link'
-import { ArrowRight, Bookmark, BookmarkCheck } from 'lucide-react'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { ArrowRight, Bookmark, BookmarkCheck, Sparkles } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import ReadoraHeader from './ReadoraHeaderWithSources'
 import ContinueReading from './ContinueReading'
 import { setFollow, useLibrary } from '@/lib/library'
 import { languageName, statusName, timeAgo } from '@/lib/viLabels'
+import { GENRES } from '@/lib/genres'
+import { encodeSeeds, seedWeight, type Seed } from '@/lib/recommend'
 
 export type RecentChapter = { id: string; chapter: string; publishedAt: string | null; language: string | null }
-export type MangaCard = { id: string; chapterId?: string; title: string; description: string; cover: string | null; tags: string[]; year: number | null; status?: string | null; chapter?: string; chapterTitle?: string; group?: string; publishedAt?: string | null; author?: string; language?: string | null; recentChapters?: RecentChapter[]; follows?: number | null; rating?: number | null }
+export type MangaCard = { id: string; chapterId?: string; title: string; description: string; cover: string | null; tags: string[]; year: number | null; status?: string | null; chapter?: string; chapterTitle?: string; group?: string; publishedAt?: string | null; author?: string; language?: string | null; recentChapters?: RecentChapter[]; follows?: number | null; rating?: number | null; reason?: string | null }
 type Sections = { popularNew: MangaCard[]; recommended: MangaCard[]; latest: MangaCard[]; recentlyAdded: MangaCard[]; selfPublished: MangaCard[]; recentlyUpdated: MangaCard[] }
 type TopLists = { week: MangaCard[]; month: MangaCard[]; all: MangaCard[] }
 
@@ -59,7 +61,9 @@ export function MangaTile({ item, badge, priority = false, showChapter = false }
         ? <ChapterLines item={item} />
         : showChapter
           ? <Link href={chapterReaderHref(item)} className="mt-0.5 block truncate text-center text-[13px] text-ink-soft hover:text-accent-fg">Chương {item.chapter || '—'}</Link>
-          : <p className="mt-0.5 truncate text-center text-[13px] text-ink-soft">{statusName(item.status)}{item.year ? ` · ${item.year}` : ''}</p>}
+          : item.reason
+            ? <p className="mt-0.5 truncate text-center text-[12.5px] text-accent-fg" title={item.reason}>{item.reason}</p>
+            : <p className="mt-0.5 truncate text-center text-[13px] text-ink-soft">{statusName(item.status)}{item.year ? ` · ${item.year}` : ''}</p>}
     </div>
   )
 }
@@ -123,6 +127,69 @@ function TopRanking({ top }: { top: TopLists }) {
   )
 }
 
+// Đợt 6E: lấp cột phải dưới bảng xếp hạng (màn hình ≥1280 px).
+function NewlyAdded({ items }: { items: MangaCard[] }) {
+  if (items.length === 0) return null
+  return (
+    <section aria-labelledby="newly-added-title" className="rounded-xl border border-line bg-surface">
+      <h2 id="newly-added-title" className="border-b border-line px-4 py-3 text-base font-extrabold text-ink">Truyện mới lên MangaDex</h2>
+      <ul className="p-2">
+        {items.map((item) => (
+          <li key={item.id}>
+            <Link href={`/manga/${item.id}`} className="flex items-center gap-3 rounded-lg px-2 py-2 hover:bg-surface-2">
+              <span className="h-14 w-10 shrink-0 overflow-hidden rounded bg-chip"><Cover item={item} /></span>
+              <span className="min-w-0 flex-1">
+                <span className="line-clamp-2 text-sm font-semibold text-ink">{item.title}</span>
+                <span className="mt-0.5 block truncate text-xs text-muted">{item.tags.slice(0, 2).join(' · ') || statusName(item.status)}</span>
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      <Link href="/titles/recent" className="flex items-center justify-center gap-1 border-t border-line py-3 text-sm font-semibold text-accent-fg hover:text-accent-strong-fg">Xem thêm <ArrowRight className="h-4 w-4" /></Link>
+    </section>
+  )
+}
+
+// Thể loại hay đọc nhất trên web truyện Việt (đặt tay, không lấy số liệu).
+const FEATURED_GENRES = ['hanh-dong', 'chuyen-sinh', 'isekai', 'vo-thuat', 'phep-thuat', 'hai-huoc', 'lang-man', 'hoc-duong', 'kinh-di', 'bi-an', 'the-thao', 'doi-thuong', 'shounen', 'seinen', 'shoujo']
+
+function FeaturedGenres() {
+  const genres = FEATURED_GENRES.map((slug) => GENRES.find((genre) => genre.slug === slug)).filter((genre): genre is (typeof GENRES)[number] => Boolean(genre))
+  return (
+    <section aria-labelledby="featured-genres-title" className="rounded-xl border border-line bg-surface p-4">
+      <h2 id="featured-genres-title" className="mb-3 text-base font-extrabold text-ink">Thể loại nổi bật</h2>
+      <div className="flex flex-wrap gap-2">
+        {genres.map((genre) => <Link key={genre.slug} href={`/the-loai/${genre.slug}`} className="rounded-full border border-line-strong bg-surface px-3 py-1.5 text-[13px] font-semibold text-ink-2 hover:border-accent hover:text-accent-fg">{genre.name}</Link>)}
+      </div>
+      <Link href="/search?sort=popular" className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-accent-fg hover:text-accent-strong-fg">Tìm nâng cao <ArrowRight className="h-4 w-4" /></Link>
+    </section>
+  )
+}
+
+// Đợt 6E: hạt giống đề xuất = truyện trong tủ (theo dõi, đã đọc), có trọng số (lib/recommend.ts).
+function useRecommendSeeds() {
+  const library = useLibrary()
+  return useMemo(() => {
+    // Mốc thời gian = lần đọc gần nhất trong tủ (hàm thuần, không gọi Date.now lúc vẽ): truyện đọc lâu trước đó nhẹ dần.
+    const now = Math.max(0, ...Object.values(library.history).map((entry) => entry.updatedAt))
+    const ids = new Set([...Object.keys(library.follows), ...Object.keys(library.history)])
+    const seeds: Seed[] = [...ids].map((id) => ({
+      id,
+      weight: seedWeight({
+        followed: Boolean(library.follows[id]),
+        lastReadAt: library.history[id]?.updatedAt,
+        chaptersRead: Math.ceil((library.read[id]?.length ?? 0) / 2), // mỗi chương lưu 2 khóa (id + số chương)
+        now,
+      }),
+    }))
+    // Làm tròn trọng số về 0,5 để khóa cache ổn định trong ngày (không đổi theo từng phút).
+    return encodeSeeds(seeds.sort((a, b) => b.weight - a.weight).slice(0, 30).map((seed) => ({ ...seed, weight: Math.max(0.5, Math.round(seed.weight * 2) / 2) })))
+  }, [library])
+}
+
+type Recommendation = { key: string; mode: 'personal' | 'trending'; taste: string[]; manga: MangaCard[] }
+
 export function SectionTitle({ children, href }: { children: ReactNode; href?: string }) {
   return (
     <div className="mb-3 flex items-baseline justify-between gap-3">
@@ -165,6 +232,22 @@ export default function MangaDexHome() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const loadedOnce = useRef(false)
+  const seeds = useRecommendSeeds()
+  const [recommendation, setRecommendation] = useState<Recommendation | null>(null)
+
+  useEffect(() => {
+    if (loading) return
+    let cancelled = false
+    const params = new URLSearchParams({ action: 'recommend', limit: String(HOME_GRID_COUNT) })
+    if (seeds) params.set('seeds', seeds)
+    fetch(`/api/mangadex?${params}`)
+      .then((response) => (response.ok ? response.json() : null))
+      .then((value) => {
+        if (!cancelled && value?.manga?.length) setRecommendation({ key: seeds, mode: value.mode, taste: value.taste ?? [], manga: value.manga })
+      })
+      .catch(() => undefined)
+    return () => { cancelled = true }
+  }, [loading, seeds])
 
   const load = async () => {
     setLoading(true)
@@ -230,12 +313,22 @@ export default function MangaDexHome() {
               <div className="mt-10 xl:hidden"><TopRanking top={top} /></div>
 
               <section className="mt-10">
-                <SectionTitle href="/titles/recommended">Đề xuất cho bạn</SectionTitle>
-                <div className={GRID}>{sections.recommended.slice(0, HOME_GRID_COUNT).map((item) => <MangaTile key={item.id} item={item} />)}</div>
-                <MoreButton href="/titles/recommended">Xem thêm đề xuất</MoreButton>
+                <SectionTitle href="/titles/recommended">{recommendation?.mode === 'personal' ? 'Đề xuất cho bạn' : recommendation ? 'Đang thịnh hành' : 'Đề xuất cho bạn'}</SectionTitle>
+                <p className="-mt-1 mb-4 flex items-start gap-1.5 text-sm text-muted">
+                  <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-accent-fg" />
+                  {recommendation?.mode === 'personal'
+                    ? <span>Chọn theo gu của bạn{recommendation.taste.length ? <>: <b className="font-semibold text-ink-2">{recommendation.taste.join(' · ')}</b></> : ''}. Tính từ truyện bạn theo dõi và đã đọc trên máy này, bỏ truyện bạn đã có.</span>
+                    : <span>Theo dõi nhiều nhất trong các truyện có chương mới 30 ngày qua. Đọc hoặc theo dõi vài truyện để nhận đề xuất theo gu.</span>}
+                </p>
+                <div className={GRID}>{(recommendation?.manga ?? sections.recommended).slice(0, HOME_GRID_COUNT).map((item) => <MangaTile key={item.id} item={item} />)}</div>
+                <MoreButton href="/titles/recommended">Xem thêm truyện nhiều người theo dõi</MoreButton>
               </section>
             </div>
-            <aside className="hidden xl:block"><TopRanking top={top} /></aside>
+            <aside className="hidden space-y-6 xl:block">
+              <TopRanking top={top} />
+              <NewlyAdded items={sections.recentlyAdded.slice(0, 8)} />
+              <FeaturedGenres />
+            </aside>
           </div>
         </>}
       </div>

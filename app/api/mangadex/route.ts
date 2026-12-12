@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { genreBySlug } from '@/lib/genres'
+import { GENRES, genreBySlug } from '@/lib/genres'
+import { GENERIC_TAG_FACTOR, GENERIC_TAG_IDS, decodeSeeds, scoreCandidate, tagSimilarity } from '@/lib/recommend'
 
 const API = 'https://api.mangadex.org'
 const headers = { Accept: 'application/json', 'User-Agent': 'Readora/1.0' }
@@ -40,6 +41,7 @@ const normalizeManga = (item: any, includedById?: Map<string, any>, coverSize: 2
     // Đợt 6C: mã thẻ và đối tượng để trang truyện nối sang trang thể loại.
     tagIds: (item.attributes?.tags || []).map((tag: { id?: string }) => tag.id).filter(Boolean),
     demographic: item.attributes?.publicationDemographic || null,
+    originalLanguage: item.attributes?.originalLanguage || null,
     cover: coverUrl(item.id, cover?.attributes?.fileName, coverSize),
     author: author?.attributes?.name || authorRelation?.attributes?.name || '',
   }
@@ -270,6 +272,91 @@ export async function GET(request: NextRequest) {
     }
     // Đợt 6B: 3 chương mới nhất của từng truyện (ô truyện trang chủ). Gọi sau khi trang chủ đã hiện,
     // tối đa 18 truyện, 3 yêu cầu song song để không vượt giới hạn ~5 yêu cầu/giây của MangaDex.
+    // Đợt 6E: đề xuất theo gu. seeds = "mãTruyện:trọngSố,..." lấy từ tủ truyện trên máy (lib/recommend.ts).
+    // 1) Đọc thẻ (thể loại + chủ đề) của các truyện hạt giống, cộng trọng số → "gu" (thẻ phổ biến bị giảm trọng số).
+    // 2) Lấy ứng viên từ MangaDex: có 2 thẻ gu mạnh nhất (AND) và có ít nhất một trong 4 thẻ đầu (OR), xếp theo lượt theo dõi.
+    // 3) Chấm điểm (độ khớp gu + cùng nước gốc + độ phổ biến), bỏ truyện đã có trong tủ,
+    //    chọn lần lượt và giảm điểm truyện quá giống truyện vừa chọn để danh sách đa dạng.
+    // Không có hạt giống → "Đang thịnh hành": theo dõi nhiều nhất trong các truyện có chương mới 30 ngày qua.
+    if (action === 'recommend') {
+      const seeds = decodeSeeds(params.get('seeds') || '').sort((a, b) => b.weight - a.weight).slice(0, 30)
+      const excludeIds = new Set([...seeds.map((seed) => seed.id), ...(params.get('exclude') || '').split(',').filter((id) => /^[0-9a-f-]{36}$/i.test(id))])
+      const limit = Math.min(24, Math.max(6, Number.parseInt(params.get('limit') || '15', 10) || 15))
+      const trending = async () => {
+        const result = await fetchPagedList('followedCount', 0, 40, false, [], rankingFilter('top-month'))
+        return result.manga.filter((item: { id: string }) => !excludeIds.has(item.id)).slice(0, limit)
+      }
+      if (seeds.length === 0) {
+        return NextResponse.json({ mode: 'trending', manga: await trending() }, { headers: publicCacheHeaders(600) })
+      }
+
+      const seedSearch = new URLSearchParams({ limit: String(seeds.length) })
+      seeds.forEach((seed) => seedSearch.append('ids[]', seed.id))
+      ;['safe', 'suggestive', 'erotica'].forEach((rating) => seedSearch.append('contentRating[]', rating))
+      const seedResponse = await fetchJsonWithRetry(`${API}/manga?${seedSearch}`)
+      const weightById = new Map(seeds.map((seed) => [seed.id, seed.weight]))
+      const taste = new Map<string, number>()
+      const languageWeight = new Map<string, number>()
+      const seedTags = new Map<string, { title: string; tags: string[] }>()
+      for (const item of seedResponse.data || []) {
+        const weight = weightById.get(item.id) ?? 0
+        const tags = (item.attributes?.tags || [])
+          .filter((tag: { attributes?: { group?: string } }) => tag.attributes?.group === 'genre' || tag.attributes?.group === 'theme')
+          .map((tag: { id: string }) => tag.id)
+        seedTags.set(item.id, { title: titleOf(item.attributes), tags })
+        for (const tagId of tags) taste.set(tagId, (taste.get(tagId) ?? 0) + weight * (GENERIC_TAG_IDS.has(tagId) ? GENERIC_TAG_FACTOR : 1))
+        const language = item.attributes?.originalLanguage
+        if (language) languageWeight.set(language, (languageWeight.get(language) ?? 0) + weight)
+      }
+      const topTags = [...taste.entries()].sort((a, b) => b[1] - a[1]).map(([tagId]) => tagId)
+      if (topTags.length === 0) {
+        return NextResponse.json({ mode: 'trending', manga: await trending() }, { headers: publicCacheHeaders(600) })
+      }
+      const favouriteLanguage = [...languageWeight.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null
+      const tasteTotal = topTags.slice(0, 6).reduce((sum, tagId) => sum + (taste.get(tagId) ?? 0), 0)
+
+      const strong: Array<[string, string]> = topTags.slice(0, 2).map((tagId) => ['includedTags[]', tagId])
+      const broad: Array<[string, string]> = [...topTags.slice(0, 4).map((tagId): [string, string] => ['includedTags[]', tagId]), ['includedTagsMode', 'OR']]
+      const pools = await Promise.all([
+        fetchPagedList('followedCount', 0, 60, false, [], strong).catch(() => ({ manga: [] })),
+        fetchPagedList('followedCount', 0, 60, false, [], broad).catch(() => ({ manga: [] })),
+      ])
+      const candidates = new Map<string, { item: ReturnType<typeof normalizeManga>; rank: number; size: number }>()
+      for (const pool of pools) {
+        pool.manga.forEach((item: ReturnType<typeof normalizeManga>, rank: number) => {
+          if (excludeIds.has(item.id)) return
+          const current = candidates.get(item.id)
+          if (!current || rank / pool.manga.length < current.rank / current.size) candidates.set(item.id, { item, rank, size: pool.manga.length })
+        })
+      }
+      const scored = [...candidates.values()].map(({ item, rank, size }) => ({
+        item,
+        score: scoreCandidate({ tagIds: item.tagIds, originalLanguage: item.originalLanguage, popularityRank: rank, poolSize: size }, taste, tasteTotal, favouriteLanguage),
+      }))
+      const picked: Array<{ item: ReturnType<typeof normalizeManga>; score: number }> = []
+      while (picked.length < limit && scored.length > 0) {
+        scored.sort((a, b) => b.score - a.score)
+        const next = scored.shift()!
+        picked.push(next)
+        for (const other of scored) if (tagSimilarity(other.item.tagIds, next.item.tagIds) > 0.6) other.score *= 0.85
+      }
+      // Lý do hiển thị: truyện trong tủ giống nhất, kèm 2 thể loại chung có tên tiếng Việt.
+      const viName = (tagId: string) => GENRES.find((genre) => genre.tagId === tagId)?.name
+      const manga = picked.map(({ item, score }) => {
+        let because: { title: string; similarity: number } | null = null
+        for (const [, seed] of seedTags) {
+          const similarity = tagSimilarity(item.tagIds, seed.tags)
+          if (!because || similarity > because.similarity) because = { title: seed.title, similarity }
+        }
+        const sharedNames = topTags.filter((tagId) => item.tagIds.includes(tagId)).map(viName).filter(Boolean).slice(0, 2)
+        return { ...item, score: Math.round(score * 1000) / 1000, reason: because && because.similarity >= 0.25 ? `Giống “${because.title}”` : sharedNames.length ? `Hợp gu: ${sharedNames.join(' · ')}` : null }
+      })
+      return NextResponse.json({
+        mode: 'personal',
+        taste: topTags.slice(0, 5).map((tagId) => viName(tagId)).filter(Boolean),
+        manga,
+      }, { headers: { 'Cache-Control': 'private, max-age=600' } })
+    }
     if (action === 'recent-chapters') {
       const ids = (params.get('ids') || '').split(',').filter((id) => /^[0-9a-f-]{36}$/i.test(id)).slice(0, 18)
       const result: Record<string, Array<{ id: string; chapter: string; publishedAt: string | null; language: string | null }>> = {}

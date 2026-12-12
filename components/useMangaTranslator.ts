@@ -7,6 +7,7 @@ import { findBubbleInterior } from "@/components/bubbleFit";
 import { isLatinTextInNonLatinChapter, isUntranslated } from "@/components/translationFilters";
 import { buildNonDialogueContext, classifyNonDialogue, type NonDialogueExplain } from "@/components/sfxFilter";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useResolvedTheme } from "@/lib/theme";
 import Tesseract from "tesseract.js";
 import {
   chooseBestCandidate,
@@ -251,7 +252,8 @@ export default function useMangaTranslator() {
   const [textTranslationProgress, setTextTranslationProgress] = useState({ completed: 0, total: 0 });
   const [textChunkMappings, setTextChunkMappings] = useState<TextChunkMapping[]>([]);
 
-  const [theme, setTheme] = useState<"dark" | "light">("dark");
+  // Đợt 6E: theo nút Sáng/Tối của web (trước đây luôn "dark", setTheme không nơi nào gọi).
+  const theme = useResolvedTheme();
 
   const [hoveredOverlayId, setHoveredOverlayId] = useState<string | null>(null);
   const [activeOverlayId, setActiveOverlayId] = useState<string | null>(null);
@@ -3816,7 +3818,6 @@ export default function useMangaTranslator() {
     setTranslatorMode,
     sourceLanguage,
     targetLanguage,
-    setTheme,
     theme,
     isFetchingManga,
     fetchMangaFromUrl,

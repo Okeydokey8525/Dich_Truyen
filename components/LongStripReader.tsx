@@ -83,7 +83,7 @@ const StripPage = memo(function StripPage({ image, index, overlays, status, eage
     <div
       ref={(element) => registerRef(index, element)}
       data-page-index={index}
-      className={`relative w-full ${naturalSize.width ? '' : 'bg-zinc-900'}`}
+      className={`relative w-full ${naturalSize.width ? '' : 'bg-zinc-900 group-data-[light=true]/strip:bg-[#e6e8ef]'}`}
       // Chừa chỗ theo đúng tỉ lệ ảnh (hoặc 2:3 khi chưa biết) để thanh cuộn không nhảy.
       style={{ aspectRatio: naturalSize.width ? `${naturalSize.width} / ${naturalSize.height}` : '2 / 3' }}
     >
@@ -109,7 +109,7 @@ const StripPage = memo(function StripPage({ image, index, overlays, status, eage
       />
 
       {failed && (
-        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-zinc-900 px-4 text-center text-sm text-zinc-300">
+        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-zinc-900 px-4 text-center text-sm text-zinc-300 group-data-[light=true]/strip:bg-[#e6e8ef] group-data-[light=true]/strip:text-[#4a5060]">
           <span>Không tải được trang {index + 1}.</span>
           <button
             type="button"
@@ -118,7 +118,7 @@ const StripPage = memo(function StripPage({ image, index, overlays, status, eage
               setRetryNonce((value) => value + 1)
               onImageError?.(index, true)
             }}
-            className="rounded-full bg-white px-4 py-1.5 font-semibold text-black hover:bg-zinc-200"
+            className="rounded-full bg-white px-4 py-1.5 font-semibold text-black hover:bg-zinc-200 group-data-[light=true]/strip:bg-[#4b43c9] group-data-[light=true]/strip:text-white group-data-[light=true]/strip:hover:bg-[#3b34a8]"
           >
             Thử lại
           </button>
@@ -178,13 +178,15 @@ type Props = {
   scrollRequest: { index: number; nonce: number; behavior?: ScrollBehavior } | null
   footer?: ReactNode
   prefs?: ReaderPrefs
+  // Đợt 6E: nền đọc sáng thì ô giữ chỗ / ảnh lỗi đổi sang màu sáng (dùng nhóm Tailwind group/strip, không cần truyền xuống từng trang).
+  light?: boolean
   onImageError?: (index: number, manual: boolean) => void
 }
 
 // Chế độ đọc cuộn dọc: mọi trang nối liền nhau như web truyện thường thấy.
 // Mỗi trang tự tính vị trí chữ dịch theo kích thước của chính nó.
 export default function LongStripReader({
-  images, overlaysByImage, pageStatus, onVisibleIndexChange, scrollRequest, footer, prefs = DEFAULT_READER_PREFS, onImageError,
+  images, overlaysByImage, pageStatus, onVisibleIndexChange, scrollRequest, footer, prefs = DEFAULT_READER_PREFS, light = false, onImageError,
 }: Props) {
   const pageRefs = useRef<Array<HTMLDivElement | null>>([])
   const lastVisibleRef = useRef(-1)
@@ -252,7 +254,7 @@ export default function LongStripReader({
   }
 
   return (
-    <div className="mx-auto flex w-full flex-col pb-28" style={{ maxWidth: readerMaxWidth(prefs), rowGap: prefs.gap }}>
+    <div data-light={light} className="group/strip mx-auto flex w-full flex-col pb-28" style={{ maxWidth: readerMaxWidth(prefs), rowGap: prefs.gap }}>
       {images.map((image, index) => (
         <StripPage
           key={image.id}

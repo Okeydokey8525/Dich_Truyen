@@ -51,3 +51,10 @@ const subscribe = (listener: () => void) => {
 
 export const useThemePreference = () =>
   useSyncExternalStore(subscribe, readPreference, () => 'system' as ThemePreference)
+
+// Đợt 6E: giao diện đang dùng thật (đã tính "Theo máy"), đọc từ <html data-theme>.
+// Máy chủ chưa biết nên trả 'dark' (trang đọc vốn tối); lần vẽ đầu ở trình duyệt sẽ lấy giá trị đúng.
+export type ResolvedTheme = 'light' | 'dark'
+const readResolved = (): ResolvedTheme => (document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light')
+export const useResolvedTheme = () =>
+  useSyncExternalStore(subscribe, readResolved, () => 'dark' as ResolvedTheme)

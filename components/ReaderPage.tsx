@@ -37,7 +37,7 @@ import { createReadoraJobId, getReadoraRequestHeaders } from '@/lib/clientReques
 import { trackEvent } from '@/lib/analytics'
 import ReportChapterButton from './ReportChapterDialog'
 import { recordReading } from '@/lib/library'
-import { readerBackgroundColor, useReaderPrefs } from '@/lib/readerPrefs'
+import { isLightReaderBackground, readerBackgroundColor, useReaderPrefs } from '@/lib/readerPrefs'
 import ReaderSettingsPanel from '@/components/ReaderSettingsPanel'
 
 type ReaderLayout = 'strip' | 'page'
@@ -141,7 +141,7 @@ function ReaderPageContent() {
     setTranslatorMode,
     sourceLanguage,
     targetLanguage,
-    theme,
+    theme: siteTheme,
     drawImage,
     setImages,
     setCurrentIndex,
@@ -1124,16 +1124,49 @@ function ReaderPageContent() {
   }, [mangaUrl, setImages])
 
   const stripReading = translatorMode === 'image' && readerLayout === 'strip'
-  const lightReaderBackground = stripReading && readerPrefs.background === 'white'
+  // Đợt 6E: màu khung trang đọc. Cuộn dọc: theo màu nền đọc (mặc định "Theo giao diện");
+  // từng trang / sửa bản dịch: theo nút Sáng/Tối của web. theme dưới đây dùng cho mọi phần bên trong.
+  const readerLight = stripReading ? isLightReaderBackground(readerPrefs, siteTheme) : siteTheme === 'light'
+  const theme: 'light' | 'dark' = readerLight ? 'light' : 'dark'
+  const lightReaderBackground = readerLight
+  const chrome = readerLight
+    ? {
+        bar: 'bg-white text-[#2f3440] shadow-sm ring-1 ring-black/5',
+        hover: 'hover:text-[#4b43c9]',
+        muted: 'text-[#6b7180]',
+        kbd: 'border-[#b8bdcb] text-[#2f3440]',
+        ghost: 'text-[#4a5060] hover:bg-white hover:text-[#4b43c9]',
+        group: 'bg-white ring-1 ring-black/10',
+        tab: 'text-[#4a5060] hover:text-[#4b43c9]',
+        tabActive: 'bg-[#4b43c9] text-white',
+        pill: 'bg-white text-[#4a5060] ring-1 ring-black/10 hover:text-[#4b43c9]',
+        card: 'bg-white shadow-sm ring-1 ring-black/5',
+        button: 'bg-[#eef0f4] text-[#1f2330] hover:bg-[#e2e5ec]',
+        primary: 'bg-[#4b43c9] text-white hover:bg-[#3b34a8]',
+      }
+    : {
+        bar: 'bg-[#242424] text-zinc-300',
+        hover: 'hover:text-white',
+        muted: 'text-zinc-500',
+        kbd: 'border-zinc-600 text-zinc-300',
+        ghost: 'text-zinc-400 hover:bg-[#242424] hover:text-white',
+        group: 'bg-[#242424]',
+        tab: 'text-zinc-300 hover:text-white',
+        tabActive: 'bg-white text-black',
+        pill: 'bg-[#242424] text-zinc-300 hover:text-white',
+        card: 'bg-[#242424]',
+        button: 'bg-zinc-800 text-zinc-100 hover:bg-zinc-700',
+        primary: 'bg-white text-black hover:bg-zinc-200',
+      }
 
   return (
     <main
-      style={stripReading ? { backgroundColor: readerBackgroundColor(readerPrefs) } : undefined}
-      className={`min-h-screen overflow-x-hidden ${
+      style={stripReading ? { backgroundColor: readerBackgroundColor(readerPrefs, siteTheme) } : undefined}
+      className={`min-h-screen overflow-x-hidden ${stripReading ? (theme === 'dark' ? 'text-white' : 'text-zinc-950') : (
         theme === 'dark'
           ? 'bg-black text-white'
           : 'bg-[linear-gradient(180deg,#f8fafc_0%,#eef2ff_100%)] text-zinc-950'
-      }`}
+      )}`}
     >
       <div
         className={`absolute inset-0 ${
@@ -1237,22 +1270,22 @@ function ReaderPageContent() {
           <section className="mb-6 text-center">
             <h1 className={`text-2xl font-black sm:text-3xl ${lightReaderBackground ? 'text-[#1f2330]' : 'text-zinc-100'}`}>{mangaDexNavigation?.chapter || readerChapter ? `Chương ${mangaDexNavigation?.chapter || readerChapter}` : 'Đang đọc chương'}</h1>
             {(mangaDexNavigation?.title || readerChapterTitle) && <p className={`mt-1 text-sm ${lightReaderBackground ? 'text-[#4a5060]' : 'text-zinc-400'}`}>{mangaDexNavigation?.title || readerChapterTitle}</p>}
-            <div className="mt-7 grid grid-cols-[1fr_auto_1fr] items-center bg-[#242424] px-3 py-3 text-sm font-semibold text-zinc-300">
-              <button type="button" onClick={() => void navigateWebtoonChapter(-1)} aria-keyshortcuts="ArrowLeft" className="justify-self-start hover:text-white">‹ Chương trước</button>
-              {readerMangaId ? <Link href={`/manga/${readerMangaId}`} className="hover:text-white">Mục lục</Link> : <button type="button" onClick={() => window.history.back()} className="hover:text-white">Mục lục</button>}
-              <button type="button" onClick={() => void navigateWebtoonChapter(1)} aria-keyshortcuts="ArrowRight" className="justify-self-end hover:text-white">Chương sau ›</button>
+            <div className={`mt-7 grid grid-cols-[1fr_auto_1fr] items-center px-3 py-3 text-sm font-semibold ${chrome.bar}`}>
+              <button type="button" onClick={() => void navigateWebtoonChapter(-1)} aria-keyshortcuts="ArrowLeft" className={`justify-self-start ${chrome.hover}`}>‹ Chương trước</button>
+              {readerMangaId ? <Link href={`/manga/${readerMangaId}`} className={chrome.hover}>Mục lục</Link> : <button type="button" onClick={() => window.history.back()} className={chrome.hover}>Mục lục</button>}
+              <button type="button" onClick={() => void navigateWebtoonChapter(1)} aria-keyshortcuts="ArrowRight" className={`justify-self-end ${chrome.hover}`}>Chương sau ›</button>
             </div>
-            <div className="mt-2 flex items-center justify-center gap-4 text-xs text-zinc-500">
-              <span className="hidden [@media(hover:hover)]:inline">Phím <kbd className="rounded border border-zinc-600 px-1 font-sans text-zinc-300">←</kbd> <kbd className="rounded border border-zinc-600 px-1 font-sans text-zinc-300">→</kbd> để chuyển chương</span>
-              <ReportChapterButton info={reportInfo} onDone={showToast} className="flex items-center gap-1.5 rounded-full px-2 py-1 font-semibold text-zinc-400 hover:bg-[#242424] hover:text-white" />
+            <div className={`mt-2 flex items-center justify-center gap-4 text-xs ${chrome.muted}`}>
+              <span className="hidden [@media(hover:hover)]:inline">Phím <kbd className={`rounded border px-1 font-sans ${chrome.kbd}`}>←</kbd> <kbd className={`rounded border px-1 font-sans ${chrome.kbd}`}>→</kbd> để chuyển chương</span>
+              <ReportChapterButton info={reportInfo} onDone={showToast} className={`flex items-center gap-1.5 rounded-full px-2 py-1 font-semibold ${chrome.ghost}`} />
             </div>
             {translatorMode === 'image' && (
               <div className="mt-3 flex flex-wrap items-center justify-center gap-2 text-xs">
-                <div role="group" aria-label="Cách hiển thị chương" className="inline-flex rounded-full bg-[#242424] p-1">
-                  <button type="button" aria-pressed={readerLayout === 'strip'} onClick={() => switchReaderLayout('strip')} className={`rounded-full px-4 py-1.5 font-semibold transition ${readerLayout === 'strip' ? 'bg-white text-black' : 'text-zinc-300 hover:text-white'}`}>
+                <div role="group" aria-label="Cách hiển thị chương" className={`inline-flex rounded-full p-1 ${chrome.group}`}>
+                  <button type="button" aria-pressed={readerLayout === 'strip'} onClick={() => switchReaderLayout('strip')} className={`rounded-full px-4 py-1.5 font-semibold transition ${readerLayout === 'strip' ? chrome.tabActive : chrome.tab}`}>
                     Cuộn dọc
                   </button>
-                  <button type="button" aria-pressed={readerLayout === 'page'} onClick={() => switchReaderLayout('page')} className={`rounded-full px-4 py-1.5 font-semibold transition ${readerLayout === 'page' ? 'bg-white text-black' : 'text-zinc-300 hover:text-white'}`}>
+                  <button type="button" aria-pressed={readerLayout === 'page'} onClick={() => switchReaderLayout('page')} className={`rounded-full px-4 py-1.5 font-semibold transition ${readerLayout === 'page' ? chrome.tabActive : chrome.tab}`}>
                     Từng trang · sửa bản dịch
                   </button>
                 </div>
@@ -1260,7 +1293,7 @@ function ReaderPageContent() {
                   type="button"
                   aria-pressed={showOriginal}
                   onClick={() => setShowOriginal((value) => !value)}
-                  className={`rounded-full px-4 py-2 font-semibold transition ${showOriginal ? 'bg-amber-300 text-black hover:bg-amber-200' : 'bg-[#242424] text-zinc-300 hover:text-white'}`}
+                  className={`rounded-full px-4 py-2 font-semibold transition ${showOriginal ? 'bg-amber-300 text-black hover:bg-amber-200' : chrome.pill}`}
                 >
                   {showOriginal ? 'Đang xem bản gốc · bật bản dịch' : 'Xem bản gốc'}
                 </button>
@@ -1269,7 +1302,7 @@ function ReaderPageContent() {
                     type="button"
                     aria-expanded={readerPrefsOpen}
                     onClick={() => setReaderPrefsOpen(true)}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-[#242424] px-4 py-2 font-semibold text-zinc-300 transition hover:text-white"
+                    className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 font-semibold transition ${chrome.pill}`}
                   >
                     <SlidersHorizontal className="h-3.5 w-3.5" />
                     Tùy chọn đọc
@@ -1481,25 +1514,26 @@ function ReaderPageContent() {
                     onVisibleIndexChange={handleStripVisibleIndex}
                     scrollRequest={stripScrollRequest}
                     prefs={readerPrefs}
+                    light={readerLight}
                     onImageError={handleStripImageError}
                     footer={images.length > 0 && !isFetchingUrl ? (
-                      <div className="mt-6 rounded-2xl bg-[#242424] px-4 py-6 text-center">
+                      <div className={`mt-6 rounded-2xl px-4 py-6 text-center ${chrome.card}`}>
                         {canLoadMoreImages ? (
-                          <button type="button" onClick={() => void loadNextImageBatch()} className="rounded-xl bg-white px-5 py-2 text-sm font-semibold text-black hover:bg-zinc-200">
+                          <button type="button" onClick={() => void loadNextImageBatch()} className={`rounded-xl px-5 py-2 text-sm font-semibold ${chrome.primary}`}>
                             Tải thêm ảnh
                           </button>
                         ) : (
                           <>
-                            <p className="text-sm text-zinc-400">
+                            <p className={`text-sm ${chrome.muted}`}>
                               Hết {mangaDexNavigation?.chapter || readerChapter ? `chương ${mangaDexNavigation?.chapter || readerChapter}` : 'chương'}
                             </p>
                             <div className="mt-4 grid grid-cols-3 items-center gap-2 text-sm font-semibold">
-                              <button type="button" onClick={() => void navigateWebtoonChapter(-1)} className="rounded-xl bg-zinc-800 px-3 py-2 text-zinc-100 hover:bg-zinc-700">‹ Chương trước</button>
-                              {readerMangaId ? <Link href={`/manga/${readerMangaId}`} className="rounded-xl bg-zinc-800 px-3 py-2 text-zinc-100 hover:bg-zinc-700">Mục lục</Link> : <button type="button" onClick={() => window.history.back()} className="rounded-xl bg-zinc-800 px-3 py-2 text-zinc-100 hover:bg-zinc-700">Mục lục</button>}
-                              <button type="button" onClick={() => void navigateWebtoonChapter(1)} className="rounded-xl bg-white px-3 py-2 text-black hover:bg-zinc-200">Chương sau ›</button>
+                              <button type="button" onClick={() => void navigateWebtoonChapter(-1)} className={`rounded-xl px-3 py-2 ${chrome.button}`}>‹ Chương trước</button>
+                              {readerMangaId ? <Link href={`/manga/${readerMangaId}`} className={`rounded-xl px-3 py-2 ${chrome.button}`}>Mục lục</Link> : <button type="button" onClick={() => window.history.back()} className={`rounded-xl px-3 py-2 ${chrome.button}`}>Mục lục</button>}
+                              <button type="button" onClick={() => void navigateWebtoonChapter(1)} className={`rounded-xl px-3 py-2 ${chrome.primary}`}>Chương sau ›</button>
                             </div>
                             <div className="mt-4 flex justify-center">
-                              <ReportChapterButton info={reportInfo} onDone={showToast} className="flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold text-zinc-400 hover:bg-zinc-800 hover:text-white" />
+                              <ReportChapterButton info={reportInfo} onDone={showToast} className={`flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold ${readerLight ? 'text-[#4a5060] hover:bg-[#eef0f4] hover:text-[#4b43c9]' : 'text-zinc-400 hover:bg-zinc-800 hover:text-white'}`} />
                             </div>
                           </>
                         )}

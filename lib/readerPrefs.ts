@@ -7,7 +7,7 @@ import { COMIC_FONT_FAMILY, COMIC_FONT_WEIGHT } from '@/lib/readerFonts'
 
 export type ReaderWidth = 'narrow' | 'normal' | 'wide' | 'full'
 export type ReaderGap = 0 | 8 | 24
-export type ReaderBackground = 'black' | 'gray' | 'white'
+export type ReaderBackground = 'auto' | 'black' | 'gray' | 'white'
 export type ReaderFont = 'comic' | 'sans' | 'serif'
 export type ReaderPrefs = {
   width: ReaderWidth
@@ -17,7 +17,7 @@ export type ReaderPrefs = {
   font: ReaderFont
 }
 
-export const DEFAULT_READER_PREFS: ReaderPrefs = { width: 'normal', gap: 0, background: 'black', fontScale: 1, font: 'comic' }
+export const DEFAULT_READER_PREFS: ReaderPrefs = { width: 'normal', gap: 0, background: 'auto', fontScale: 1, font: 'comic' }
 
 export const WIDTH_OPTIONS: { value: ReaderWidth; label: string; maxWidth: string }[] = [
   { value: 'narrow', label: 'Hẹp', maxWidth: '600px' },
@@ -31,6 +31,8 @@ export const GAP_OPTIONS: { value: ReaderGap; label: string }[] = [
   { value: 24, label: 'Lớn' },
 ]
 export const BACKGROUND_OPTIONS: { value: ReaderBackground; label: string; color: string }[] = [
+  // Đợt 6E: mặc định theo nút Sáng/Tối của web (tối = đen, sáng = trắng ngà).
+  { value: 'auto', label: 'Theo giao diện', color: '' },
   { value: 'black', label: 'Đen', color: '#000000' },
   { value: 'gray', label: 'Xám', color: '#2a2b30' },
   { value: 'white', label: 'Trắng', color: '#f4f5f8' },
@@ -49,7 +51,10 @@ export const FONT_OPTIONS: { value: ReaderFont; label: string; family: string; w
 ]
 
 export const readerMaxWidth = (prefs: ReaderPrefs) => WIDTH_OPTIONS.find((o) => o.value === prefs.width)?.maxWidth ?? '800px'
-export const readerBackgroundColor = (prefs: ReaderPrefs) => BACKGROUND_OPTIONS.find((o) => o.value === prefs.background)?.color ?? '#000000'
+export const readerBackgroundColor = (prefs: ReaderPrefs, theme: 'light' | 'dark' = 'dark') =>
+  prefs.background === 'auto' ? (theme === 'light' ? '#f4f5f8' : '#000000') : BACKGROUND_OPTIONS.find((o) => o.value === prefs.background)?.color ?? '#000000'
+export const isLightReaderBackground = (prefs: ReaderPrefs, theme: 'light' | 'dark') =>
+  prefs.background === 'white' || (prefs.background === 'auto' && theme === 'light')
 export const readerFontFamily = (prefs: ReaderPrefs) => FONT_OPTIONS.find((o) => o.value === prefs.font)?.family ?? FONT_OPTIONS[0].family
 export const readerFontWeight = (prefs: ReaderPrefs) => FONT_OPTIONS.find((o) => o.value === prefs.font)?.weight ?? FONT_OPTIONS[0].weight
 
