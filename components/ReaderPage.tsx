@@ -35,6 +35,7 @@ const NO_OVERLAYS: TranslationOverlay[] = []
 const NO_OVERLAYS_BY_IMAGE: Record<string, TranslationOverlay[]> = {}
 import { createReadoraJobId, getReadoraRequestHeaders } from '@/lib/clientRequestIdentity'
 import { trackEvent } from '@/lib/analytics'
+import ReportChapterButton from './ReportChapterDialog'
 import { recordReading } from '@/lib/library'
 import { readerBackgroundColor, useReaderPrefs } from '@/lib/readerPrefs'
 import ReaderSettingsPanel from '@/components/ReaderSettingsPanel'
@@ -1030,6 +1031,29 @@ function ReaderPageContent() {
   const currentChapterNumber = currentChapterInfo?.chapter || mangaDexNavigation?.chapter || readerChapter
   const currentChapterTitle = currentChapterInfo ? currentChapterInfo.title : (mangaDexNavigation?.title || readerChapterTitle)
   const currentPageNumber = (readerLayout === 'page' ? currentIndex : stripIndex) + 1
+
+  // Đợt 6D: phím ← → chuyển chương (như TruyenQQ/NetTruyen). Bỏ qua khi đang gõ chữ, giữ phím Ctrl/Alt/Cmd,
+  // đang mở hộp thoại, hoặc đang tải chương.
+  const navigateChapterRef = useRef<(direction: -1 | 1) => void>(() => undefined)
+  useEffect(() => {
+    navigateChapterRef.current = (direction) => { if (!isFetchingUrl) void navigateWebtoonChapter(direction) }
+  })
+  useEffect(() => {
+    if (!readerMode) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+      const target = event.target as HTMLElement | null
+      if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return
+      if (document.querySelector('dialog[open]')) return
+      event.preventDefault()
+      trackEvent('chapter_key_nav', { direction: event.key === 'ArrowLeft' ? 'prev' : 'next' })
+      navigateChapterRef.current(event.key === 'ArrowLeft' ? -1 : 1)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [readerMode])
+  const reportInfo = { mangaId: readerMangaId, mangaTitle: readerMangaTitle, chapter: currentChapterNumber || '', chapterUrl: mangaUrl || readerUrl, page: images.length ? Math.min(currentPageNumber, images.length) : null, layout: readerLayout }
   useEffect(() => {
     if (!readerMode || !readerMangaId || !readerMangaTitle || !mangaUrl || images.length === 0) return
     // Chờ một chút: cuộn nhanh qua nhiều trang chỉ ghi một lần.
@@ -1214,9 +1238,13 @@ function ReaderPageContent() {
             <h1 className={`text-2xl font-black sm:text-3xl ${lightReaderBackground ? 'text-[#1f2330]' : 'text-zinc-100'}`}>{mangaDexNavigation?.chapter || readerChapter ? `Chương ${mangaDexNavigation?.chapter || readerChapter}` : 'Đang đọc chương'}</h1>
             {(mangaDexNavigation?.title || readerChapterTitle) && <p className={`mt-1 text-sm ${lightReaderBackground ? 'text-[#4a5060]' : 'text-zinc-400'}`}>{mangaDexNavigation?.title || readerChapterTitle}</p>}
             <div className="mt-7 grid grid-cols-[1fr_auto_1fr] items-center bg-[#242424] px-3 py-3 text-sm font-semibold text-zinc-300">
-              <button type="button" onClick={() => void navigateWebtoonChapter(-1)} className="justify-self-start hover:text-white">‹ Chương trước</button>
+              <button type="button" onClick={() => void navigateWebtoonChapter(-1)} aria-keyshortcuts="ArrowLeft" className="justify-self-start hover:text-white">‹ Chương trước</button>
               {readerMangaId ? <Link href={`/manga/${readerMangaId}`} className="hover:text-white">Mục lục</Link> : <button type="button" onClick={() => window.history.back()} className="hover:text-white">Mục lục</button>}
-              <button type="button" onClick={() => void navigateWebtoonChapter(1)} className="justify-self-end hover:text-white">Chương sau ›</button>
+              <button type="button" onClick={() => void navigateWebtoonChapter(1)} aria-keyshortcuts="ArrowRight" className="justify-self-end hover:text-white">Chương sau ›</button>
+            </div>
+            <div className="mt-2 flex items-center justify-center gap-4 text-xs text-zinc-500">
+              <span className="hidden [@media(hover:hover)]:inline">Phím <kbd className="rounded border border-zinc-600 px-1 font-sans text-zinc-300">←</kbd> <kbd className="rounded border border-zinc-600 px-1 font-sans text-zinc-300">→</kbd> để chuyển chương</span>
+              <ReportChapterButton info={reportInfo} onDone={showToast} className="flex items-center gap-1.5 rounded-full px-2 py-1 font-semibold text-zinc-400 hover:bg-[#242424] hover:text-white" />
             </div>
             {translatorMode === 'image' && (
               <div className="mt-3 flex flex-wrap items-center justify-center gap-2 text-xs">
@@ -1469,6 +1497,9 @@ function ReaderPageContent() {
                               <button type="button" onClick={() => void navigateWebtoonChapter(-1)} className="rounded-xl bg-zinc-800 px-3 py-2 text-zinc-100 hover:bg-zinc-700">‹ Chương trước</button>
                               {readerMangaId ? <Link href={`/manga/${readerMangaId}`} className="rounded-xl bg-zinc-800 px-3 py-2 text-zinc-100 hover:bg-zinc-700">Mục lục</Link> : <button type="button" onClick={() => window.history.back()} className="rounded-xl bg-zinc-800 px-3 py-2 text-zinc-100 hover:bg-zinc-700">Mục lục</button>}
                               <button type="button" onClick={() => void navigateWebtoonChapter(1)} className="rounded-xl bg-white px-3 py-2 text-black hover:bg-zinc-200">Chương sau ›</button>
+                            </div>
+                            <div className="mt-4 flex justify-center">
+                              <ReportChapterButton info={reportInfo} onDone={showToast} className="flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold text-zinc-400 hover:bg-zinc-800 hover:text-white" />
                             </div>
                           </>
                         )}

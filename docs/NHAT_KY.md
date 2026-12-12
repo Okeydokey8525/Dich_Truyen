@@ -484,3 +484,11 @@ Số đo (local): Top tuần 01 One Piece 142,9 N theo dõi; Top tuần có 421 
 - Trang truyện: thẻ có trong `lib/genres.ts` và đối tượng (Shounen…) bấm được, mở `/the-loai/[slug]`; thêm số người theo dõi và điểm từ `/statistics/manga` (`detail` trả `follows`, `rating`; `normalizeManga` trả thêm `tagIds`, `demographic`). Sửa lỗi "Thiếu manga id" bị hỏng mã.
 
 Số đo (local): Hành động + Hoàn thành + Hàn, không Lãng mạn, theo dõi nhiều → 668 truyện (đầu: Solo Leveling); Chuyển sinh + Võ thuật + Đang ra + Trung, không Lãng mạn → 86; Shoujo không Lãng mạn, điểm cao → 1336; "one piece" → 29. Solo Leveling: 321.249 người theo dõi, ★ 9,32. Lần chụp đầu có 2 ảnh bìa 502 qua `/api/image-proxy`, gọi lại đều 200 (lỗi tạm thời, bộ chuyển ảnh không đổi). `tsc` sạch; lint `search/page.tsx` sạch, route.ts vẫn 33 lỗi `any` cũ.
+
+## 12/12/2026 – Đợt 6D: phím ← → chuyển chương, nút báo lỗi
+
+- `ReaderPage`: phím ← / → gọi `navigateWebtoonChapter(-1 / 1)` (qua ref để luôn dùng bản mới nhất). Bỏ qua khi con trỏ trong ô nhập/ô chọn/vùng sửa chữ, khi giữ Ctrl/Alt/Cmd/Shift, khi đang mở hộp thoại hoặc đang tải chương. Nút chương có `aria-keyshortcuts`; dòng gợi ý "Phím ← → để chuyển chương" chỉ hiện trên máy có chuột.
+- `components/ReportChapterDialog.tsx`: nút "Báo lỗi" ở thanh trên (cạnh gợi ý phím) và cuối chương. Hộp thoại `<dialog>` (Esc để đóng, giữ focus bên trong): 4 loại lỗi (thiếu ảnh, dịch sai/chữ lệch, sai thứ tự/sai chương, khác) + mô tả ≤ 500 ký tự.
+- `/api/report` (POST): kiểm tra dữ liệu, giới hạn 5 báo lỗi / 10 phút / IP (trong bộ nhớ từng máy chủ, không lưu IP), ghi `[Readora báo lỗi]` ra log và LPUSH vào Redis `rp:v1` (giữ 1000 báo lỗi mới nhất, 180 ngày). Xem trong Upstash: `LRANGE rp:v1 0 49`. Không có Redis thì chỉ ghi log.
+
+Kiểm tra (local, chương 293 Omniscient Reader's Viewpoint): ← sang chương 292, → về 293; gõ ← trong ô tìm kiếm và trong ô mô tả không chuyển chương; → khi hộp thoại mở không chuyển chương. Gửi thử báo lỗi "dịch sai": thông báo "Đã gửi báo lỗi", log có đủ truyện/chương/trang/kiểu đọc. Dữ liệu sai → 400; lần gửi thứ 6 trong 10 phút → 429. Ở chương mới nhất bấm → không làm gì (như nút "Chương sau" trước đây). `tsc` sạch; lint `ReaderPage` giữ nguyên 13 lỗi / 9 cảnh báo cũ, file mới sạch. Không gửi báo lỗi thử lên bản Vercel để không ghi dữ liệu giả vào Redis thật.
