@@ -125,6 +125,13 @@ Kế hoạch chi tiết và bảng so sánh: `docs/KE_HOACH_GIAO_DIEN_9.md` (ch�
 - **9D** [ ] Chip lọc nhanh ở trang thể loại/xếp hạng, tooltip thẻ truyện, nhãn Mới/Hot, truyện ngẫu nhiên.
 - **9E** [ ] Trạng thái trống, loại lỗi riêng trong Báo lỗi, lối tắt Con trai/Con gái, menu ☰ điện thoại (tùy).
 
+### Đợt 10 – Chất lượng bản dịch trên ảnh
+Xem [kế hoạch và tiêu chí đo](KE_HOACH_DOT_10.md).
+- **10A** [x] Hoàn thành và kiểm tra local. Bỏ qua trang ghi công và trang tái bản đủ dấu hiệu, giữ nguyên tên chiêu đã xác nhận. Cache trang sang `pc:v4`. Trang ghi công KDT Scans từ 13 đoạn gửi dịch xuống 0, trang thoại cùng chương vẫn có 8 ô.
+- **10B** [x] Xóa theo mặt nạ nét chữ và bỏ tô cả ô. Đo local trên ảnh 4 và 9: giữ mép tóc và viền kiểm tra, không còn vệt chữ tối ở mép trái trong mẫu đo.
+- **10C** [x] Đo và xếp từng dòng trong vùng an toàn của bong bóng. Chặn tràn ở bong bóng răng cưa, hỗ trợ quầng trắng mờ và thu chữ trong khung OCR khi chưa đủ căn cứ đo được mép. Đã kiểm tra local trên ảnh 2, 5 và 6.
+- **10D** [x] Gộp các dòng có cùng vùng trong bong bóng. Đã kiểm tra ảnh 3 và dùng vai người nói và người nghe theo từng bong bóng, đồng thời chỉnh khoảng trắng trong dấu ngoặc kép. Cache dùng `pc:v6` và `tp:v3`.
+
 ### Đợt 6 – Máy xử lý việc nặng (chỉ khi số đo cho thấy cần)
 Oracle Always Free hoặc VPS, hàng đợi cho Chrome ẩn / OCR / model; Vercel vẫn lo phần web.
 Không dùng Codespaces hay nhiều tài khoản Vercel free làm server (hết quota nhanh, dễ vi phạm điều khoản).

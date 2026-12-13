@@ -83,11 +83,11 @@ export function computeOverlayPaint(overlay: TranslationOverlay): CSSProperties 
   // Viền mờ cùng màu nền để mép ô hòa vào hình thay vì một khung cắt cứng;
   // bóng chữ ngược màu giúp đọc được cả khi nền không đều.
   const haloColor = textColor === '#ffffff' ? 'rgba(0, 0, 0, 0.55)' : 'rgba(255, 255, 255, 0.6)'
-  if (overlay.patch?.mode === 'complex') {
+  if (overlay.patch?.mode === 'complex' || (overlay.transparentBackground && !overlay.patch)) {
     // Đợt 5I-2: chữ nằm thẳng trên hình vẽ (lời dẫn trên tranh màu, chữ ngoài bong bóng). Bóng mờ nhẹ
     // không đủ tương phản trên nền nhiều màu, nên dùng viền đậm ngược màu như chữ của nhóm dịch:
     // nền tối/vừa → chữ trắng viền đen, nền rất sáng → chữ đen viền trắng.
-    const light = (overlay.patch.luma ?? 128) >= 170
+    const light = overlay.patch?.luma === undefined ? textColor !== '#ffffff' : overlay.patch.luma >= 170
     const ink = light ? '#111111' : '#ffffff'
     const edge = light ? 'rgba(255, 255, 255, 0.95)' : 'rgba(0, 0, 0, 0.9)'
     const offsets = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]

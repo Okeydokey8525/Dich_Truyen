@@ -10,7 +10,7 @@ import type { SelectionRect } from '@/components/types'
 //   giữa các nét chữ giữ nguyên. Không tách được màu chữ (chữ đen/trắng trên tranh, chữ trắng viền
 //   đen trên tram) thì tách nét theo độ sáng: chia sáng/tối (Otsu), giữ các mảng cỡ một chữ cái
 //   (nằm trọn trong vùng các dòng chữ Lens, không cao quá 1,35 dòng) — nét vẽ và viền khung thoại chạy
-//   ra ngoài nên không bị xóa (đợt 8B). Chỉ khi cả hai cách đều không được mới tô cả khung như cũ.
+//   ra ngoài nên không bị xóa. Nếu không tách được nét, giữ nguyên ảnh gốc.
 
 export type ErasePatch = {
   url: string
@@ -19,13 +19,99 @@ export type ErasePatch = {
   width: number
   height: number
   mode: 'flat' | 'gradient' | 'complex'
-  /** Nền phức tạp: xóa theo màu chữ, theo nét sáng/tối, hay tô cả khung (đợt 8B, để đo). */
-  method?: 'color' | 'glyph' | 'box'
+  method: 'color' | 'glyph'
   /** Độ sáng trung bình của khung chữ sau khi xóa (0–255). */
   luma: number
 }
 
 const MAX_WORK_SIZE = 360
+
+type GlyphBand = { left: number; top: number; right: number; bottom: number; lineHeight: number; inkLeft: number; inkRight: number }
+
+// Theo nét đậm tới hết thành phần liên thông để nhận ra đường viền hoặc tóc đi xuyên qua khung OCR.
+// Chỉ nhận thành phần có kích thước chữ và nằm trong một dòng, kể cả nét thò khỏi khung Lens một đoạn.
+function traceGlyphs(
+  candidate: Uint8Array, width: number, height: number, bands: GlyphBand[],
+): Uint8Array {
+  const mask = new Uint8Array(candidate.length)
+  const visited = new Uint8Array(candidate.length)
+  const queue = new Int32Array(candidate.length)
+  for (const band of bands) {
+    for (let y = Math.max(0, Math.floor(band.top)); y < Math.min(height, Math.ceil(band.bottom)); y += 1) {
+      for (let x = Math.max(0, Math.floor(band.left)); x < Math.min(width, Math.ceil(band.right)); x += 1) {
+        const start = y * width + x
+        if (visited[start] || candidate[start] < 2) continue
+        let count = 0
+        let length = 1
+        let left = x
+        let top = y
+        let right = x
+        let bottom = y
+        let hasInkCore = false
+        queue[0] = start
+        visited[start] = 1
+        while (count < length) {
+          const index = queue[count++]
+          if (candidate[index] === 3) hasInkCore = true
+          const px = index % width
+          const py = (index - px) / width
+          left = Math.min(left, px)
+          top = Math.min(top, py)
+          right = Math.max(right, px)
+          bottom = Math.max(bottom, py)
+          for (let ny = Math.max(0, py - 1); ny <= Math.min(height - 1, py + 1); ny += 1) {
+            for (let nx = Math.max(0, px - 1); nx <= Math.min(width - 1, px + 1); nx += 1) {
+              const next = ny * width + nx
+              if (visited[next] || candidate[next] < 2) continue
+              visited[next] = 1
+              queue[length++] = next
+            }
+          }
+        }
+        const inkHeight = bottom - top + 1
+        const inkWidth = right - left + 1
+        const fitsLine = bands.some((line) =>
+          left >= Math.floor(line.left) && top >= Math.floor(line.top) &&
+          right < Math.ceil(line.right) && bottom < Math.ceil(line.bottom) &&
+          inkHeight <= line.lineHeight * 1.22 &&
+          // Chữ in đậm có thể dính thành cả từ. Chỉ nhận nét rộng nếu nằm trong hai đầu OCR
+          // và đủ cao để phân biệt với một nét viền ngang.
+          (inkWidth <= line.lineHeight * 2.5 ||
+            (left >= Math.floor(line.inkLeft) - 1 && right <= Math.ceil(line.inkRight) + 1 && inkHeight >= line.lineHeight * 0.5)))
+        if (!hasInkCore || !fitsLine || count < 2 || left === 0 || top === 0 || right === width - 1 || bottom === height - 1) continue
+        for (let i = 0; i < count; i += 1) mask[queue[i]] = 1
+      }
+    }
+  }
+  // Chừa hai điểm ảnh cho răng cưa và nội suy khi trình đọc thu/phóng. Giữ lại các nét đậm
+  // bị loại ở lượt dò, kể cả điểm mờ sát nét đó.
+  const target = mask.slice()
+  const radius = 2
+  const protectedEdges = new Uint8Array(candidate.length)
+  for (let index = 0; index < candidate.length; index += 1) {
+    if (candidate[index] < 2 || mask[index]) continue
+    const x = index % width
+    const y = (index - x) / width
+    for (let ny = Math.max(0, y - 1); ny <= Math.min(height - 1, y + 1); ny += 1) {
+      for (let nx = Math.max(0, x - 1); nx <= Math.min(width - 1, x + 1); nx += 1) {
+        const next = ny * width + nx
+        if (candidate[next] && !mask[next]) protectedEdges[next] = 1
+      }
+    }
+  }
+  for (let index = 0; index < mask.length; index += 1) {
+    if (!mask[index]) continue
+    const x = index % width
+    const y = (index - x) / width
+    for (let ny = Math.max(0, y - radius); ny <= Math.min(height - 1, y + radius); ny += 1) {
+      for (let nx = Math.max(0, x - radius); nx <= Math.min(width - 1, x + radius); nx += 1) {
+        const next = ny * width + nx
+        if (!protectedEdges[next]) target[next] = 1
+      }
+    }
+  }
+  return target
+}
 
 type Plane = [number, number, number] // a, b, c
 
@@ -189,12 +275,6 @@ export function eraseTextPatch(
   const maskRight = Math.min(width, Math.ceil(boxRight + margin * scale))
   const maskBottom = Math.min(height, Math.ceil(boxBottom + margin * scale))
   const inBox = (x: number, y: number) => x >= boxLeft && x < boxRight && y >= boxTop && y < boxBottom
-  const inMask = (x: number, y: number) => x >= maskLeft && x < maskRight && y >= maskTop && y < maskBottom
-
-  // Đuôi nét chữ chỉ được lần ra ngoài khung một đoạn ngắn, để không lan theo viền bóng thoại.
-  const tailLimit = Math.max(3, shortSide * 0.25) * scale
-  const nearMask = (x: number, y: number) =>
-    Math.max(maskLeft - x, x - (maskRight - 1), maskTop - y, y - (maskBottom - 1), 0) <= tailLimit
 
   // 1. Đo nền trên dải viền (ngoài khung chữ). Dùng thống kê "chịu nhiễu": viền đen của bóng
   //    thoại hay vài nét vẽ lọt vào dải viền là số ít, không được làm hỏng màu nền.
@@ -208,7 +288,6 @@ export function eraseTextPatch(
     const values = ring.map((index) => channelValue(index, channel)).sort((a, b) => a - b)
     return values[Math.floor(values.length / 2)]
   })
-  const means = [0, 1, 2].map((channel) => ring.reduce((sum, index) => sum + channelValue(index, channel), 0) / ring.length)
   const colorDistance = (index: number, reference: (channel: number) => number) => {
     let distance = 0
     for (let channel = 0; channel < 3; channel += 1) distance += (channelValue(index, channel) - reference(channel)) ** 2
@@ -227,7 +306,6 @@ export function eraseTextPatch(
     }
     return { fraction: count / ring.length, std: count ? Math.sqrt(error / (count * 3)) : Infinity }
   }
-  const flatStd = Math.sqrt(ring.reduce((sum, index) => sum + colorDistance(index, (channel) => means[channel]) ** 2, 0) / (ring.length * 3))
 
   // Mặt phẳng màu khớp hai lượt: lượt 2 chỉ dùng các điểm gần mặt phẳng của lượt 1.
   const fitPlanes = (include: (index: number) => boolean) => {
@@ -275,42 +353,12 @@ export function eraseTextPatch(
   // từ những điểm gần màu đó; viền đen, gai, nét vẽ không được dùng làm nguồn tô.
   const dominantBackground = mode !== 'gradient' && flatFit.fraction >= 0.5
   const isSource = (index: number) => !dominantBackground || colorDistance(index, (channel) => median[channel]) < 45
+  let target: Uint8Array
 
   if (mode === 'complex') {
-    // 2b. Nền phức tạp: tô lại cả vùng khung chữ bằng màu lan từ xung quanh.
+    // 2b. Nền phức tạp: chỉ tô lại các điểm trong mặt nạ màu hoặc mặt nạ nét chữ.
     const rgb = new Float32Array(width * height * 3)
     const known = new Uint8Array(width * height)
-    // Đuôi nét chữ thò ra ngoài khung: điểm khác hẳn màu nền trung bình, dính liền với điểm
-    // như vậy bên trong khung, cũng được xóa (nới thêm 1–2 px).
-    const farFromBackground = (index: number) => {
-      let distance = 0
-      for (let channel = 0; channel < 3; channel += 1) distance += (pixels[index * 4 + channel] - median[channel]) ** 2
-      return Math.sqrt(distance) > Math.max(60, flatStd * 2)
-    }
-    const tail = new Uint8Array(width * height)
-    const stack: number[] = []
-    for (let y = maskTop; y < maskBottom; y += 1) {
-      for (let x = maskLeft; x < maskRight; x += 1) {
-        const index = y * width + x
-        if (farFromBackground(index)) { tail[index] = 1; stack.push(index) }
-      }
-    }
-    while (stack.length) {
-      const index = stack.pop() as number
-      const x = index % width
-      const y = (index - x) / width
-      for (let dy = -1; dy <= 1; dy += 1) {
-        for (let dx = -1; dx <= 1; dx += 1) {
-          const nx = x + dx
-          const ny = y + dy
-          if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
-          const next = ny * width + nx
-          if (!tail[next] && !inMask(nx, ny) && nearMask(nx, ny) && farFromBackground(next)) { tail[next] = 1; stack.push(next) }
-        }
-      }
-    }
-    const tailRadius = Math.max(1, Math.round(scale * 2))
-    const target = new Uint8Array(width * height)
     // Đợt 5I-2: thử tách nét chữ theo màu. Lượng tử hóa 16 mức/kênh, so tần suất từng màu trong
     // khung chữ với dải viền: màu chiếm ≥ 0,4 % khung chữ và nhiều gấp ≥ 4 lần ở viền là màu chữ.
     const strokeMask = (() => {
@@ -374,12 +422,12 @@ export function eraseTextPatch(
       // vẫn dùng bản mở rộng.
       // Quá ít điểm: không có màu chữ riêng; nét chữ đã chiếm quá nửa khung: cả khung là một mảng màu
       // lạ (không phải chữ); còn nhiều điểm màu lạ không dính nét chữ: tách màu không sạch. Ba trường
-      // hợp này tô cả khung như trước.
+      // hợp này thử tách theo độ sáng.
       const strokeCoverage = strokeCount / boxCount
       if (strokeCoverage < 0.04 || strokeCoverage > 0.6 || residual / boxCount > 0.08) return null
       if (seedCount / boxCount > 0.6 && planeFit.fraction < 0.5) seed.set(strokeOnly)
       // Chữ đen/trắng thuần (màu cũng có nhiều ở viền khung tranh, nền trắng) không tách được theo màu:
-      // còn > 6 % điểm rất tối/rất sáng trong khung chưa bị đánh dấu thì tô cả khung.
+      // còn > 6 % điểm rất tối/rất sáng chưa được đánh dấu thì thử tách theo độ sáng.
       let extremeLeft = 0
       for (let y = 0; y < height; y += 1) {
         for (let x = 0; x < width; x += 1) {
@@ -428,6 +476,7 @@ export function eraseTextPatch(
         top: toWork(line.y, top) - grow,
         right: toWork(line.x + line.width, left) + grow,
         bottom: toWork(line.y + line.height, top) + grow,
+        height: line.height * scale,
       }))
       const allowed = new Uint8Array(width * height)
       let allowedCount = 0
@@ -499,7 +548,13 @@ export function eraseTextPatch(
             }
             const componentHeight = maxY - minY + 1
             const componentWidth = maxX - minX + 1
-            if (escaped || tail < 2 || componentHeight > lineSize * 1.35 || componentWidth > width * 0.95) continue
+            if (escaped || tail < 2 || componentWidth > width * 0.95) continue
+            // Tên hoặc tiếng gọi đầu bong bóng có thể in lớn hơn phần thoại.
+            // Chỉ dùng cỡ dòng lớn khi toàn bộ nét vẫn nằm trong khung của dòng ấy.
+            if (componentHeight > lineSize * 1.35 && !lineRects.some((line) =>
+              componentHeight <= line.height * 1.35 &&
+              minX >= Math.floor(line.left) && maxX < Math.ceil(line.right) &&
+              minY >= Math.floor(line.top) && maxY < Math.ceil(line.bottom))) continue
             for (let item = 0; item < tail; item += 1) {
               const index = queue[item]
               if (selected[index]) continue
@@ -529,31 +584,14 @@ export function eraseTextPatch(
       return mask
     })()
     const eraseMask = strokeMask ?? glyphMask
-    method = strokeMask ? 'color' : glyphMask ? 'glyph' : 'box'
+    if (!eraseMask) return null
+    target = eraseMask
+    method = strokeMask ? 'color' : 'glyph'
     for (let index = 0; index < width * height; index += 1) {
-      if (eraseMask) {
-        rgb[index * 3] = pixels[index * 4]
-        rgb[index * 3 + 1] = pixels[index * 4 + 1]
-        rgb[index * 3 + 2] = pixels[index * 4 + 2]
-        target[index] = eraseMask[index]
-        known[index] = eraseMask[index] ? 0 : 1
-        continue
-      }
       rgb[index * 3] = pixels[index * 4]
       rgb[index * 3 + 1] = pixels[index * 4 + 1]
       rgb[index * 3 + 2] = pixels[index * 4 + 2]
-      const x = index % width
-      const y = (index - x) / width
-      let erase = inMask(x, y)
-      for (let dy = -tailRadius; dy <= tailRadius && !erase; dy += 1) {
-        for (let dx = -tailRadius; dx <= tailRadius; dx += 1) {
-          const nx = x + dx
-          const ny = y + dy
-          if (nx >= 0 && ny >= 0 && nx < width && ny < height && tail[ny * width + nx]) { erase = true; break }
-        }
-      }
-      target[index] = erase ? 1 : 0
-      known[index] = erase || !isSource(index) ? 0 : 1
+      known[index] = target[index] ? 0 : 1
     }
     pyramidFill(rgb, known, width, height)
     for (let index = 0; index < width * height; index += 1) {
@@ -570,59 +608,45 @@ export function eraseTextPatch(
     // thoại hay hình vẽ không dính vào chữ thì giữ nguyên.
     const strongThreshold = Math.max(36, planeStd * 4)
     const weakThreshold = Math.max(14, planeStd * 2.5)
-    const candidate = new Uint8Array(width * height) // 1 = lệch nhẹ, 2 = lệch mạnh
+    const inkThreshold = strongThreshold * 1.7
+    const candidate = new Uint8Array(width * height) // 1 = răng cưa, 2 = nét, 3 = lõi nét đậm
     for (let y = 0; y < height; y += 1) {
       for (let x = 0; x < width; x += 1) {
         const offset = (y * width + x) * 4
         let distance = 0
         for (let channel = 0; channel < 3; channel += 1) distance += (pixels[offset + channel] - planeAt(channel, x, y)) ** 2
         distance = Math.sqrt(distance)
-        if (distance > strongThreshold) candidate[y * width + x] = 2
+        if (distance > inkThreshold) candidate[y * width + x] = 3
+        else if (distance > strongThreshold) candidate[y * width + x] = 2
         else if (distance > weakThreshold) candidate[y * width + x] = 1
       }
     }
-    const textMask = new Uint8Array(width * height)
-    const stack: number[] = []
-    for (let y = maskTop; y < maskBottom; y += 1) {
-      for (let x = maskLeft; x < maskRight; x += 1) {
-        const index = y * width + x
-        if (candidate[index] === 2 && !textMask[index]) { textMask[index] = 1; stack.push(index) }
+    const bands = (lineBoxes?.length ? lineBoxes : [box]).map((line) => {
+      const x = toWork(line.x, left)
+      const y = toWork(line.y, top)
+      const lineHeight = Math.max(1, line.height * scale)
+      const side = Math.min(pad * scale * 0.8, lineHeight * 0.4)
+      const vertical = Math.min(pad * scale * 0.8, lineHeight * 0.18)
+      return {
+        left: x - side,
+        top: y - vertical,
+        right: x + line.width * scale + side,
+        bottom: y + lineHeight + vertical,
+        lineHeight,
+        inkLeft: x,
+        inkRight: x + line.width * scale,
       }
-    }
-    while (stack.length) {
-      const index = stack.pop() as number
-      const x = index % width
-      const y = (index - x) / width
-      for (let dy = -1; dy <= 1; dy += 1) {
-        for (let dx = -1; dx <= 1; dx += 1) {
-          const nx = x + dx
-          const ny = y + dy
-          if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
-          const next = ny * width + nx
-          if (candidate[next] && !textMask[next] && nearMask(nx, ny)) { textMask[next] = 1; stack.push(next) }
-        }
-      }
-    }
-    // Nới mask để xóa luôn phần răng cưa mờ quanh nét chữ, rồi tô bằng màu lan từ nền ngay
-    // sát bên (bám được cả nền quầng sáng/chuyển màu tròn mà mặt phẳng màu không khớp hết).
-    // Bán kính theo cỡ chữ: chữ to thường có viền/bóng dày hơn.
-    const radius = Math.max(1, Math.round(scale * Math.max(2, shortSide * 0.1)))
+    })
+    target = traceGlyphs(candidate, width, height, bands)
+    if (!target.some((value) => value !== 0)) return null
+    method = 'glyph'
     const rgb = new Float32Array(width * height * 3)
     const known = new Uint8Array(width * height)
-    const target = new Uint8Array(width * height)
     for (let y = 0; y < height; y += 1) {
       for (let x = 0; x < width; x += 1) {
         const index = y * width + x
-        let near = false
-        for (let dy = -radius; dy <= radius && !near; dy += 1) {
-          for (let dx = -radius; dx <= radius; dx += 1) {
-            const nx = x + dx
-            const ny = y + dy
-            if (nx >= 0 && ny >= 0 && nx < width && ny < height && textMask[ny * width + nx] === 1) { near = true; break }
-          }
-        }
-        target[index] = near ? 1 : 0
-        known[index] = near || !isSource(index) ? 0 : 1
+        const near = target[index] !== 0 && candidate[index] !== 0
+        known[index] = candidate[index] !== 0 || !isSource(index) ? 0 : 1
         for (let channel = 0; channel < 3; channel += 1) {
           rgb[index * 3 + channel] = near ? planeAt(channel, x, y) : pixels[index * 4 + channel]
         }
@@ -630,16 +654,21 @@ export function eraseTextPatch(
     }
     pyramidFill(rgb, known, width, height)
     for (let index = 0; index < width * height; index += 1) {
-      if (!target[index]) continue
+      // Phần nền đệm chỉ che răng cưa khi thu/phóng, giữ RGB gốc ở các điểm đã khớp nền.
+      if (!target[index] || candidate[index] === 0) continue
       for (let channel = 0; channel < 3; channel += 1) pixels[index * 4 + channel] = rgb[index * 3 + channel]
     }
   }
 
-  // Mép miếng vá mờ dần về trong suốt: phần mép vốn là ảnh gốc, nên nếu trình duyệt đặt lệch
-  // nửa điểm ảnh thì vẫn không lộ đường khung. Mép ảnh trang thì giữ nguyên độ đậm.
+  // Điểm ngoài mặt nạ phải trong suốt, để miếng vá này không vẽ lại chữ gốc mà miếng vá cạnh đã xóa.
   const feather = Math.max(1, pad * scale * 0.6)
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
+      const index = y * width + x
+      if (!target[index]) {
+        pixels[index * 4 + 3] = 0
+        continue
+      }
       const distances = [
         left > 0 ? x + 0.5 : Infinity,
         top > 0 ? y + 0.5 : Infinity,
@@ -647,7 +676,7 @@ export function eraseTextPatch(
         bottom < imageHeight ? height - y - 0.5 : Infinity,
       ]
       const edge = Math.min(...distances)
-      if (edge < feather) pixels[(y * width + x) * 4 + 3] = Math.round(255 * (edge / feather))
+      if (edge < feather) pixels[index * 4 + 3] = Math.round(pixels[index * 4 + 3] * edge / feather)
     }
   }
 
@@ -666,5 +695,5 @@ export function eraseTextPatch(
   context.putImageData(imageData, 0, 0)
   // PNG (không nén mất dữ liệu): WebP/JPEG làm lệch màu nhẹ và lộ khung miếng vá.
   const url = canvas.toDataURL('image/png')
-  return { url, x: left, y: top, width: regionWidth, height: regionHeight, mode, luma, ...(method ? { method } : {}) }
+  return { url, x: left, y: top, width: regionWidth, height: regionHeight, mode, luma, method }
 }

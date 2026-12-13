@@ -139,88 +139,62 @@ export const computeOverlayStyle = (
   const preferredFontSize = sourceFontSize > 0
     ? Math.min(displaySize.width * 0.08, Math.max(12, sourceFontSize)) * fontScale
     : Math.min(22 * fontScale, Math.max(12, sourceLineHeight * 0.92) * fontScale)
-  let fontSize = preferredFontSize
-  let measured = measureText(fontSize)
   // Đợt 5G: cỡ chữ tối thiểu theo bề rộng trang đang hiển thị (~1,6 %, trong khoảng 10–13 px,
   // nhân hệ số cỡ chữ người đọc chọn); trước đây có thể thu tới 4 px trên điện thoại.
   const minimumFontSize = Math.min(preferredFontSize, Math.min(13, Math.max(10, displaySize.width * 0.016)) * fontScale)
 
-  // Đợt 5H: biết vùng trong bong bóng thì xếp chữ ở đó: chọn cỡ lớn nhất vừa khi xuống hàng theo
-  // bề rộng bong bóng; sàn thấp hơn một chút (9 px trên điện thoại) để ít phải tràn ra ngoài.
-  if (options?.fitBubble && overlay.bubbleBox) {
+  if (options?.fitBubble && (overlay.bubbleBox || overlay.transparentBackground)) {
+    const source = overlay.textBox ?? overlay
     const bubble = overlay.bubbleBox
-    const bubbleLeft = bubble.x * scaleX
-    const bubbleTop = bubble.y * scaleY
-    const bubbleWidth = bubble.width * scaleX
-    let bubbleHeight = bubble.height * scaleY
-    const inset = Math.max(2, Math.min(bubbleWidth, bubbleHeight) * 0.05)
-    // Trừ hao ~4 % vì trang hiển thị có giãn chữ 0,01em mà canvas đo không tính.
-    availableWidth = Math.max(4, (bubbleWidth - inset * 2) * 0.96)
-    availableHeight = Math.max(4, bubbleHeight - inset * 2)
-    // Đợt 8E: khối chữ chiếm tối đa ~88 % chiều cao trong bong bóng (dư một chút, không sát viền).
-    const fillHeight = availableHeight * BUBBLE_FILL
-    const bubbleFloor = Math.min(preferredFontSize, Math.max(9 * fontScale, minimumFontSize * 0.9))
-    // Trong bong bóng còn chỗ thì cho chữ to hơn cỡ dòng chữ gốc, tới 1,3 lần cỡ sàn (≤ 22 px × hệ số).
-    // Đợt 8E (sửa 8D): có cỡ chữ gốc thì được phóng to tới 1,5 lần cỡ đó (tối đa 8 % bề rộng trang) để
-    // lấp chỗ trống trong bong bóng; cỡ thật là cỡ lớn nhất còn vừa, nên câu ngắn không phình quá 1,5 lần.
-    const bubbleCap = sourceFontSize > 0
-      ? Math.min(displaySize.width * 0.08 * fontScale, Math.max(preferredFontSize * 1.5, minimumFontSize * 1.3))
-      : Math.min(22 * fontScale, Math.max(preferredFontSize, minimumFontSize * 1.3))
-    let bubbleFont = bubbleCap
-    let bubbleMeasured = measureText(bubbleFont)
-    while (bubbleFont > bubbleFloor && bubbleMeasured.height > fillHeight) {
-      bubbleFont = Math.max(bubbleFloor, bubbleFont - 0.5)
-      bubbleMeasured = measureText(bubbleFont)
+    const fontCap = bubble
+      ? sourceFontSize > 0
+        ? Math.min(displaySize.width * 0.08 * fontScale, Math.max(preferredFontSize * 1.5, minimumFontSize * 1.3))
+        : Math.min(22 * fontScale, Math.max(preferredFontSize, minimumFontSize * 1.3))
+      : preferredFontSize
+    const anchor = {
+      left: source.x * scaleX,
+      right: (source.x + source.width) * scaleX,
+      top: source.y * scaleY,
+      bottom: (source.y + source.height) * scaleY,
+      center: Boolean(bubble?.shape?.open),
     }
-    // Đợt 5H-2: xếp từng dòng theo bề rộng thật của bong bóng ở dòng đó (dòng giữa dài, trên/dưới ngắn).
-    // Dùng khi cho chữ to bằng hoặc hơn cách hình chữ nhật, hoặc khi cách đó phải nới khung.
-    const shaped = overlay.bubbleBox.shape
-      ? layoutInShape(overlay.bubbleBox.shape, overlay.translatedText, scaleX, scaleY, fontFamily, fontWeight, bubbleCap, bubbleFloor,
-        {
-          top: (overlay.textBox ?? overlay).y * scaleY,
-          bottom: ((overlay.textBox ?? overlay).y + (overlay.textBox ?? overlay).height) * scaleY,
-          center: Boolean(overlay.bubbleBox.shape.open),
-        })
-      : null
-    if (shaped && (shaped.fontSize >= bubbleFont || bubbleMeasured.height > availableHeight)) {
-      const style = {
-        left: Math.max(0, Math.min(displaySize.width - shaped.width, shaped.left)),
-        top: Math.max(0, shaped.top),
-        width: shaped.width,
-        height: shaped.height,
-        padding: 0,
-        whiteSpace: 'pre' as const,
-        fontSize: `${shaped.fontSize}px`,
-        fontFamily,
-        fontWeight,
-        lineHeight: 1.15,
-        letterSpacing: '0.01em',
-        ...strokeStyle,
-      }
-      overlayLines.set(style, shaped.lines.join('\n'))
-      return style
-    }
-    let bubbleY = bubbleTop
-    if (bubbleMeasured.height > availableHeight) {
-      // Bong bóng quá nhỏ: cao thêm quanh tâm đúng phần chữ cần, không cắt chữ.
-      const extra = bubbleMeasured.height - availableHeight
-      bubbleHeight += extra
-      bubbleY = Math.max(0, bubbleTop - extra / 2)
-    }
-    return {
-      left: bubbleLeft,
-      top: bubbleY,
-      width: bubbleWidth,
-      height: bubbleHeight,
-      padding: `${inset}px`,
-      fontSize: `${bubbleFont}px`,
+    const fit = (shape: BubbleShape) =>
+      layoutInShape(shape, overlay.translatedText, scaleX, scaleY, fontFamily, fontWeight, fontCap, anchor)
+    const shaped = bubble?.shape ? fit(bubble.shape) : null
+    // Chỉ đổi sang khung chữ nhật đã xác nhận nằm trong bong bóng, hoặc khung OCR gốc.
+    const safeBox = bubble ?? source
+    const gap = Math.min(safeBox.width, safeBox.height) * 0.07
+    const bounded = shaped ?? fit({
+      top: Math.max(0, safeBox.y + gap),
+      rowHeight: Math.max(0, Math.min(imageSize.height, safeBox.y + safeBox.height - gap) - Math.max(0, safeBox.y + gap)),
+      left: [Math.max(0, safeBox.x + gap)],
+      right: [Math.min(imageSize.width, safeBox.x + safeBox.width - gap)],
+    })
+    if (!bounded) return null
+    const style = {
+      left: bounded.left,
+      top: bounded.top,
+      width: bounded.width,
+      height: bounded.height,
+      display: 'grid',
+      justifyItems: 'center',
+      alignItems: 'start',
+      padding: 0,
+      paddingTop: bounded.halo,
+      whiteSpace: 'pre' as const,
+      fontSize: `${bounded.fontSize}px`,
       fontFamily,
       fontWeight,
       lineHeight: 1.15,
       letterSpacing: '0.01em',
       ...strokeStyle,
     }
+    overlayLines.set(style, bounded.lines.join('\n'))
+    return style
   }
+
+  let fontSize = preferredFontSize
+  let measured = measureText(fontSize)
   while (fontSize > minimumFontSize && measured.height > availableHeight) {
     fontSize = Math.max(minimumFontSize, fontSize - 1)
     measured = measureText(fontSize)
@@ -266,9 +240,7 @@ export const computeOverlayStyle = (
   }
 }
 
-// Đợt 5H-2: thử từ cỡ lớn xuống cỡ sàn; với mỗi cỡ, thử 1, 2, 3… dòng xếp quanh tâm bong bóng,
-// mỗi dòng rộng tối đa bằng đoạn bong bóng ở độ cao của dòng đó (đối xứng quanh cột tâm).
-// Không cắt đôi từ; không vừa ở cỡ sàn thì trả null để dùng cách hình chữ nhật.
+// Mỗi dòng được đo tại đúng độ cao của nó, gồm cả dấu tiếng Việt, nét viền và khoảng cách tới mép.
 const layoutInShape = (
   shape: BubbleShape,
   text: string,
@@ -277,83 +249,83 @@ const layoutInShape = (
   fontFamily: string,
   fontWeight: number,
   maxFont: number,
-  minFont: number,
-  // Khung chữ gốc theo chiều dọc. `center` (hình cụt ở mép ảnh): khối chữ đặt quanh tâm khung này thay vì
-  // tâm hình. Đợt 8E: hình tô loang có thể lấn sang bong bóng vẽ chồng bên cạnh, nên khối chữ chỉ được
-  // nới quá khung chữ gốc 35 % chiều cao mỗi phía.
-  anchor?: { top: number; bottom: number; center: boolean },
+  anchor: { left: number; right: number; top: number; bottom: number; center: boolean },
 ) => {
   const context = getMeasuringContext()
   const words = text.split(/\s+/).filter(Boolean)
   const rowCount = shape.left.length
-  if (!context || words.length === 0 || rowCount < 3) return null
-  context.font = `${fontWeight} 100px ${fontFamily}`
-  // Bề rộng ở cỡ 100 px rồi nhân tỉ lệ; ×1,03 trừ hao giãn chữ 0,01em và làm tròn điểm ảnh.
-  const wordWidth = words.map((word) => context.measureText(word).width * 1.03)
-  const spaceWidth = context.measureText(' ').width * 1.03
-  const rowTop = shape.top * scaleY
   const rowHeight = shape.rowHeight * scaleY
+  if (!context || !words.length || !rowCount || rowHeight <= 0) return null
+  const rowTop = shape.top * scaleY
   const shapeBottom = rowTop + rowCount * rowHeight
   const mids = shape.left.map((l, i) => ((l + shape.right[i]) / 2) * scaleX).sort((a, b) => a - b)
-  const centerX = mids[rowCount >> 1]
+  const anchorX = (anchor.left + anchor.right) / 2
+  const horizontalReach = (anchor.right - anchor.left) * 0.18
+  const centerX = Math.min(anchorX + horizontalReach, Math.max(anchorX - horizontalReach, mids[rowCount >> 1]))
   const shapeCenterY = (rowTop + shapeBottom) / 2
   const widthBetween = (y0: number, y1: number) => {
-    const i0 = Math.floor((y0 - rowTop) / rowHeight)
-    const i1 = Math.ceil((y1 - rowTop) / rowHeight) - 1
-    if (i0 < 0 || i1 >= rowCount || i1 < i0) return 0
+    const start = Math.floor((y0 - rowTop) / rowHeight)
+    const end = Math.ceil((y1 - rowTop) / rowHeight) - 1
+    if (start < 0 || end >= rowCount || end < start) return 0
     let width = Infinity
-    for (let i = i0; i <= i1; i += 1) {
-      width = Math.min(width, 2 * Math.min(centerX - shape.left[i] * scaleX, shape.right[i] * scaleX - centerX))
+    for (let row = start; row <= end; row += 1) {
+      width = Math.min(width, 2 * Math.min(centerX - shape.left[row] * scaleX, shape.right[row] * scaleX - centerX))
     }
     return Math.max(0, width)
   }
-  // Đợt 8E: chừa ~6 % chiều cao hình ở trên và dưới để chữ không sát viền bong bóng.
   const margin = (shapeBottom - rowTop) * (1 - BUBBLE_FILL) / 2
-  const anchorY = anchor?.center ? (anchor.top + anchor.bottom) / 2 : undefined
-  const reach = anchor ? (anchor.bottom - anchor.top) * 0.35 : 0
-  const usableTop = anchor ? Math.max(rowTop + margin, anchor.top - reach) : rowTop + margin
-  const usableBottom = anchor ? Math.min(shapeBottom - margin, anchor.bottom + reach) : shapeBottom - margin
-  for (let fontSize = maxFont; fontSize >= minFont - 0.001; fontSize -= 0.5) {
+  const anchorY = anchor.center ? (anchor.top + anchor.bottom) / 2 : shapeCenterY
+  const reach = (anchor.bottom - anchor.top) * 0.35
+  const usableTop = Math.max(rowTop + margin, anchor.top - reach)
+  const usableBottom = Math.min(shapeBottom - margin, anchor.bottom + reach)
+  context.textAlign = 'center'
+  for (let fontSize = Math.max(1, maxFont); fontSize >= 1; fontSize -= 0.5) {
+    context.font = `${fontWeight} ${fontSize}px ${fontFamily}`
     const lineHeight = fontSize * 1.15
-    const scale = fontSize / 100
-    const sidePad = fontSize * 0.3
-    const maxLines = Math.floor((usableBottom - usableTop) / lineHeight)
-    for (let lineCount = 1; lineCount <= Math.min(maxLines, words.length); lineCount += 1) {
-      const half = (lineCount * lineHeight) / 2
-      const centerY = Math.min(usableBottom - half, Math.max(usableTop + half, anchorY ?? shapeCenterY))
+    const halo = Math.max(2, fontSize * 0.09)
+    const measured = new Map<string, TextMetrics>()
+    const measure = (line: string) => {
+      const cached = measured.get(line)
+      if (cached) return cached
+      const value = context.measureText(line)
+      measured.set(line, value)
+      return value
+    }
+    const widthOf = (line: string) => measure(line).width + line.length * fontSize * 0.01
+    const maxLines = Math.min(Math.floor((usableBottom - usableTop) / lineHeight), words.length)
+    for (let lineCount = 1; lineCount <= maxLines; lineCount += 1) {
+      const half = lineCount * lineHeight / 2
+      const centerY = Math.min(usableBottom - half, Math.max(usableTop + half, anchorY))
       const blockTop = centerY - half
-      const limits: number[] = []
-      for (let i = 0; i < lineCount; i += 1) {
-        const y0 = blockTop + i * lineHeight - fontSize * 0.1
-        limits.push(widthBetween(y0, y0 + lineHeight + fontSize * 0.2) - sidePad * 2)
-      }
       const lines: string[] = []
-      const lineWidths: number[] = []
       let index = 0
-      let ok = true
-      for (let i = 0; i < lineCount && index < words.length; i += 1) {
-        let width = wordWidth[index] * scale
-        if (width > limits[i]) { ok = false; break }
-        let line = words[index]
-        index += 1
-        while (index < words.length && width + (spaceWidth + wordWidth[index]) * scale <= limits[i]) {
-          width += (spaceWidth + wordWidth[index]) * scale
-          line += ' ' + words[index]
-          index += 1
-        }
+      let blockWidth = 0
+      for (let i = 0; i < lineCount; i += 1) {
+        const y = blockTop + i * lineHeight
+        const limit = widthBetween(y - halo, y + lineHeight + halo) - halo * 2
+        let line = words[index++]
+        if (widthOf(line) > limit) break
+        const lastWord = words.length - (lineCount - i - 1)
+        while (index < lastWord && widthOf(`${line} ${words[index]}`) <= limit) line += ` ${words[index++]}`
+        const metrics = measure(line)
+        const glyphWidth = 2 * Math.max(metrics.actualBoundingBoxLeft, metrics.actualBoundingBoxRight)
+        const ascent = metrics.fontBoundingBoxAscent ?? fontSize * 0.8
+        const descent = metrics.fontBoundingBoxDescent ?? fontSize * 0.2
+        const baseline = y + (lineHeight + ascent - descent) / 2
+        const inkLimit = widthBetween(baseline - metrics.actualBoundingBoxAscent - halo, baseline + metrics.actualBoundingBoxDescent + halo) - halo * 2
+        if (Math.max(widthOf(line), glyphWidth + line.length * fontSize * 0.01) > inkLimit) break
+        blockWidth = Math.max(blockWidth, widthOf(line) + halo * 2)
         lines.push(line)
-        lineWidths.push(width)
       }
-      if (!ok || index < words.length) continue
-      const blockHeight = lines.length * lineHeight
-      const blockWidth = Math.max(...lineWidths) + sidePad
+      if (lines.length !== lineCount || index < words.length) continue
       return {
         fontSize,
         lines,
+        halo,
         left: centerX - blockWidth / 2,
-        top: centerY - blockHeight / 2,
+        top: blockTop - halo,
         width: blockWidth,
-        height: blockHeight + 2,
+        height: lineCount * lineHeight + halo * 2 + 1,
       }
     }
   }

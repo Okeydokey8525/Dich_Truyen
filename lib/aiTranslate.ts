@@ -1,12 +1,12 @@
 // Đợt 7C (tùy chọn): dịch cả trang bằng Gemini (gói miễn phí của Google AI Studio) để có ngữ cảnh tốt hơn Google Dịch:
 // đại từ xưng hô nhất quán, câu bị chia sang nhiều bong bóng, giữ tên riêng.
 // Chỉ bật khi có biến môi trường GEMINI_API_KEY. Hết lượt trong ngày, lỗi, hoặc trả sai số dòng → trả null,
-// nơi gọi dùng Google như cũ. Mỗi trang chỉ gọi AI một lần cho mọi người đọc nhờ bộ nhớ trang (tp:v1) và cache trang (pc:v3).
+// nơi gọi dùng Google như cũ và không lưu bản dịch dự phòng vào cache khi AI đang bật.
 //
 // Hạn mức gói miễn phí (tra 12/12/2026, số từ các bài viết, Google không công bố cố định): Flash-Lite khoảng 15 lượt/phút,
 // 500 lượt/ngày. Mặc định dùng tối đa AI_DAILY_LIMIT = 400 lượt/ngày và 12 lượt/phút để chừa chỗ.
 import { runPipeline } from "@/lib/sharedStore";
-import type { GroupTranslator } from "@/lib/contextTranslate";
+import type { GroupTranslationHints, GroupTranslator } from "@/lib/contextTranslate";
 
 const API = "https://generativelanguage.googleapis.com/v1beta/models";
 const TIMEOUT_MS = 20_000;
@@ -48,16 +48,21 @@ async function takeQuota() {
   return true;
 }
 
-const buildPrompt = (lines: string[], source: string, target: string, names: string[]) => [
+const buildPrompt = (lines: string[], source: string, target: string, hints?: GroupTranslationHints) => [
   `Translate these speech-bubble lines from one manga/manhwa page into natural, casual ${LANGUAGE_NAMES[target] ?? target}.`,
-  `Source language: ${source === "auto" ? "detect it" : LANGUAGE_NAMES[source] ?? source}. Lines are in reading order and form one conversation.`,
+  `Source language: ${source === "auto" ? "detect it" : LANGUAGE_NAMES[source] ?? source}. The lines come from one page and may cover different speakers and scenes.`,
   "Rules:",
   "- Return a JSON array of strings with exactly the same number of items, in the same order. One item per input line; never merge or split lines.",
   "- A sentence may continue across lines: translate each line as its own part so the parts read naturally together.",
-  "- Use context to pick consistent pronouns and forms of address for Vietnamese (e.g. tôi/cậu, anh/em, ta/ngươi).",
+  "- For Vietnamese, choose self-reference and address for each speaker and listener. Use the roles supplied for that bubble. Else infer only from evidence such as a name in direct address, kinship or status. Reassess when the speaker changes. With insufficient evidence use neutral phrasing or omit an implicit pronoun if natural.",
+  "- Treat narration, inner thoughts and quoted speech separately. Do not carry a form of address across unrelated bubbles. Repair OCR word breaks when the intended word is clear.",
   "- Keep character and place names as written (do not translate or transliterate them). Keep text inside quotes as a title if it is one.",
   "- Keep sound effects short. Do not add notes, romanization or explanations.",
-  names.length ? `Known names in this series: ${names.slice(0, 60).join(", ")}.` : "",
+  hints?.names.length ? `Known names in this series: ${hints.names.slice(0, 60).join(", ")}.` : "",
+  ...(hints?.dialogue ?? []),
+  ...(hints?.roles.flatMap((role, index) => role ? [
+    `Bubble ${index + 1}: ${role.speaker} speaks to ${role.listener}. Use “${role.self}” for self and “${role.address}” for the listener when a pronoun is needed.`,
+  ] : []) ?? []),
   "Lines:",
   JSON.stringify(lines),
 ].filter(Boolean).join("\n");
@@ -72,7 +77,7 @@ export const geminiGroupTranslator: GroupTranslator = async (lines, source, targ
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey() },
       body: JSON.stringify({
-        contents: [{ role: "user", parts: [{ text: buildPrompt(lines, source, target, hints?.names ?? []) }] }],
+        contents: [{ role: "user", parts: [{ text: buildPrompt(lines, source, target, hints) }] }],
         generationConfig: {
           temperature: 0.3,
           responseMimeType: "application/json",

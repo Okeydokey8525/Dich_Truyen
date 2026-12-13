@@ -3,10 +3,10 @@
 import { computeOverlayStyle, computePatchStyle } from "@/components/overlayLayout";
 import { sampleOverlayColors } from "@/components/overlayPaint";
 import { eraseTextPatch } from "@/components/textEraser";
-import { findBubbleInterior } from "@/components/bubbleFit";
+import { findBubbleInterior, sharesClosedBubble } from "@/components/bubbleFit";
 import { measureSourceText } from "@/components/sourceTextStyle";
 import { isLatinTextInNonLatinChapter, isUntranslated } from "@/components/translationFilters";
-import { buildNonDialogueContext, classifyNonDialogue, type NonDialogueExplain } from "@/components/sfxFilter";
+import { buildNonDialogueContext, classifyNonDialogue, classifyPageArtwork, isBookPromotionLabel, isCreditLabel, isPreservedSkillName, type NonDialogueExplain } from "@/components/sfxFilter";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useResolvedTheme } from "@/lib/theme";
 import Tesseract from "tesseract.js";
@@ -49,6 +49,7 @@ import { translateFromBrowser } from "@/components/clientGoogleTranslate";
 import { translateWithChromeBuiltIn } from "@/components/clientChromeTranslator";
 import { trackEvent } from "@/lib/analytics";
 import { isPageCacheable, loadCachedPage, saveCachedPage } from "@/components/pageCache";
+import { normalizeDialogueQuotes, normalizeSeriesId, type DialoguePosition } from "@/lib/seriesDialogue";
 
 export type TextTranslationModel = "google" | "hachimi";
 export type TextChunkMapping = { source: string; translated: string };
@@ -74,44 +75,58 @@ const SOURCE_LANGUAGE_MAP: Record<string, string> = {
 
 // Dịch tất cả câu của một trang trong một request (đợt 4) thay vì mỗi bóng thoại một request.
 // Trả hàm tra bản dịch; câu lỗi/thiếu thì nơi gọi tự dịch lại từng câu như cũ.
+const getReaderSeries = () => typeof window === "undefined"
+  ? undefined
+  : normalizeSeriesId(new URLSearchParams(window.location.search).get("manga"));
+
 const prefetchPageTranslations = async (
-  items: Array<{ text: string; source?: string }>,
+  items: Array<{ text: string; source?: string; position: DialoguePosition }>,
   target: string,
   headers: Record<string, string>,
+  image: string,
+  series?: string,
 ) => {
   const toServerSource = (source?: string) => (source ? (SOURCE_LANGUAGE_MAP[source] ?? "auto") : "auto");
   // Đợt 7B: mã truyện (tham số manga của trình đọc) để máy chủ nhớ tên riêng theo từng bộ.
-  const series = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("manga") || undefined : undefined;
-  const translated = new Map<string, string>();
-  const groups = new Map<string, string[]>();
-  for (const { text, source } of items) {
+  const translated = new Map<number, string>();
+  let cacheable = true;
+  const groups = new Map<string, number[]>();
+  for (const [index, { text, source }] of items.entries()) {
     // Đoạn dài/nhiều đoạn được server chia nhỏ ở đường dịch từng câu, giữ nguyên cho đường đó.
     if (text.length > 1000 || /\n{2,}/.test(text)) continue;
     const key = toServerSource(source);
     const list = groups.get(key) ?? [];
-    if (!list.includes(text)) list.push(text);
+    list.push(index);
     groups.set(key, list);
   }
-  await Promise.all([...groups].map(async ([source, texts]) => {
-    for (let start = 0; start < texts.length; start += 60) {
-      const slice = texts.slice(start, start + 60);
+  await Promise.all([...groups].map(async ([source, indices]) => {
+    for (let start = 0; start < indices.length; start += 60) {
+      const slice = indices.slice(start, start + 60);
       try {
         const response = await fetch("/api/translate-text", {
           method: "POST",
           headers: { "Content-Type": "application/json", ...headers },
-          body: JSON.stringify({ texts: slice, source, target, imageTranslation: true, context: true, series }),
+          body: JSON.stringify({
+            texts: slice.map((index) => items[index].text),
+            positions: slice.map((index) => items[index].position),
+            source, target, imageTranslation: true, context: true, series, image,
+          }),
         });
-        if (!response.ok) continue;
-        const data = (await response.json()) as { results?: Array<{ text?: string; error?: string }> };
-        data.results?.forEach((result, index) => {
-          if (result?.text && !result.error) translated.set(`${source}\n${slice[index]}`, result.text.replace(/\s+$/g, ""));
+        if (!response.ok) { cacheable = false; continue; }
+        const data = (await response.json()) as { cacheable?: boolean; results?: Array<{ text?: string; error?: string }> };
+        if (data.cacheable === false) cacheable = false;
+        if (data.results?.length !== slice.length) { cacheable = false; continue; }
+        data.results.forEach((result, index) => {
+          if (result?.text && !result.error) translated.set(slice[index], result.text.replace(/\s+$/g, ""));
+          else cacheable = false;
         });
       } catch (error) {
+        cacheable = false;
         console.warn("[GG Lens translation] dịch cả trang lỗi, chuyển sang dịch từng câu:", error);
       }
     }
   }));
-  return (text: string, source?: string) => translated.get(`${toServerSource(source)}\n${text}`);
+  return { cacheable, lookup: (index: number) => translated.get(index) };
 };
 
 // onnxruntime-web và @huggingface/transformers rất nặng: chỉ nạp khi thật sự dùng tới
@@ -2183,6 +2198,7 @@ export default function useMangaTranslator() {
     const scanImage = targetImage ?? currentImage;
     if (!scanImage) return;
     const scanRunId = scanCancellationRef.current;
+    const series = getReaderSeries();
     const isCancelled = () => scanCancellationRef.current !== scanRunId;
     const visibleImageBeforeScan = imageRef.current;
       // Mỗi lần quét là một bộ kết quả mới của đúng ảnh này. Xoá trước cả
@@ -2195,7 +2211,7 @@ export default function useMangaTranslator() {
       // Đợt 4B: trang MangaDex/Rawkuma đã có người dịch thì lấy lại khung chữ + bản dịch,
       // bỏ qua Lens và Google Dịch; màu nền và miếng vá xóa chữ tính lại trên máy.
       if (translateDuringScan && isPageCacheable(scanImage.url)) {
-        const cached = await loadCachedPage(scanImage.url, targetLanguage);
+        const cached = await loadCachedPage(scanImage.url, targetLanguage, series);
         if (isCancelled()) return;
         if (cached) {
           const cachedImage = imageRef.current?.src === scanImage.url
@@ -2214,7 +2230,9 @@ export default function useMangaTranslator() {
             );
             const cachedSkipped: Array<{ text: string; reason: string }> = [];
             const cachedOverlays: TranslationOverlay[] = cached.overlays.filter((item) => {
-              const reason = classifyNonDialogue({ text: item.ocrText, box: item.textBox ?? item, textBoxes: item.textBoxes }, dialogueContext);
+              const reason = isPreservedSkillName(item.ocrText, series ?? null)
+                ? 'ten-chieu'
+                : classifyNonDialogue({ text: item.ocrText, box: item.textBox ?? item, textBoxes: item.textBoxes }, dialogueContext);
               if (reason) cachedSkipped.push({ text: item.ocrText, reason });
               return !reason;
             }).map((item) => {
@@ -2224,12 +2242,14 @@ export default function useMangaTranslator() {
               const bubbleBox = findBubbleInterior(
                 cachedImage, item.textBox ?? box, width, height, item.translatedText,
                 cached.overlays.filter((other) => other !== item).map((other) => other.textBox ?? other),
+                item.textBoxes,
               );
               const sourceStyle = measureSourceText(cachedImage, item.textBoxes, width, height);
               return {
                 ...item,
                 id: createOverlayId(scanImage.id, box),
                 sentenceText: item.ocrText,
+                transparentBackground: true,
                 ...colors,
                 ...(patch ? { patch } : {}),
                 ...(bubbleBox ? { bubbleBox } : {}),
@@ -2713,10 +2733,8 @@ export default function useMangaTranslator() {
         }
         return [...merged.values()];
       };
-      // Gom dòng theo đúng chuỗi lân cận từ trên xuống dưới. Khoảng cách
-      // được đo giữa đáy dòng trước và đỉnh dòng sau, không đo với box đã
-      // phình ra của cả group. Vì vậy một group chỉ tiếp tục khi dòng kế
-      // tiếp nằm trong 100px và còn cùng cột chữ.
+      // Giữ quy tắc khoảng cách theo cỡ chữ. Dòng lệch tâm hoặc cách xa hơn chỉ
+      // nhập vào nhóm khi ảnh gốc cho thấy cả hai dòng ở cùng một vùng khép kín.
       const groupLensSegmentsStrict = (rawSegments: ScannedLensSegment[]): GGScanSegment[] => {
         const cleaned = deduplicateLensSegments(rawSegments)
           .map((segment, index) => ({
@@ -2768,7 +2786,11 @@ export default function useMangaTranslator() {
                   horizontalGap <= 16 &&
                   centerDistance <= Math.max(18, Math.min(previous.width, segment.box.width) * 0.6)
                 ));
-              return sameVerticalBubble
+              if (sameVerticalBubble) return { group, gap, centerDistance };
+              if (segment.box.y < previousBottom || gap > maxGap * 2 ||
+                  mergedWidth > maxSourceWidth * 2 || horizontalGap > maxGap ||
+                  (group.sourceLanguage && segment.sourceLanguage && group.sourceLanguage !== segment.sourceLanguage)) return null;
+              return sharesClosedBubble(image, sourceWidth, sourceHeight, previous, segment.box)
                 ? { group, gap, centerDistance }
                 : null;
             })
@@ -2852,10 +2874,33 @@ export default function useMangaTranslator() {
         }
       } else {
         const single = await scanLensImage(data, sourceWidth, sourceHeight, 0);
-        if (single) {
-          segments = single.segments;
-          detectedLanguage = single.language;
+        if (!single) {
+          if (!isCancelled()) setOcrText('GG Lens chưa quét được trang này.');
+          return;
         }
+        segments = single.segments;
+        detectedLanguage = single.language;
+      }
+      if (isCancelled()) return;
+      const artwork = classifyPageArtwork(
+        segments.map((segment) => ({ text: segment.text, box: segment.boundingBox.pixelCoords })),
+        image, sourceWidth, sourceHeight,
+      );
+      if (artwork.skip) {
+        console.info('[Readora lọc trang]', artwork.skip, scanImage.id);
+        setOcrText(artwork.skip === 'ghi-cong'
+          ? 'Trang ghi công được giữ nguyên.'
+          : 'Trang quảng cáo được giữ nguyên.');
+        if (translateDuringScan && isPageCacheable(scanImage.url)) {
+          saveCachedPage(scanImage.url, targetLanguage, { width: sourceWidth, height: sourceHeight }, [], series);
+        }
+        return [];
+      }
+      if (artwork.hasCreditBlock || artwork.hasReprintLayout) {
+        // Trang có cả lời thoại: chỉ giữ nguyên nhãn ghi công hoặc quảng cáo đủ rõ.
+        segments = segments.filter(({ text }) =>
+          !(artwork.hasCreditBlock && isCreditLabel(text)) &&
+          !(artwork.hasReprintLayout && isBookPromotionLabel(text)));
       }
       const result = { language: detectedLanguage, segments };
       const cleanedSegments = result.segments.map((segment, index) => ({
@@ -2915,16 +2960,12 @@ export default function useMangaTranslator() {
       );
       if (isCancelled()) return;
       setPendingGGSegments((previous) => ({ ...previous, [scanImage.id]: scanSegments }));
-      if (translateDuringScan && isPageCacheable(scanImage.url)) {
-        // Chỉ lưu khi dịch trọn vẹn (không vùng lỗi, không bị hủy); trang không chữ lưu danh sách rỗng.
-        const outcome = scanSegments.length > 0
-          ? await translateGGResults(scanSegments, scanImage, image)
-          : { overlays: [] as TranslationOverlay[], failed: 0 };
-        if (outcome && outcome.failed === 0 && !isCancelled()) {
-          saveCachedPage(scanImage.url, targetLanguage, { width: sourceWidth, height: sourceHeight }, outcome.overlays);
+      if (translateDuringScan && scanSegments.length > 0) {
+        const outcome = await translateGGResults(scanSegments, scanImage, image, series);
+        // Danh sách rỗng chỉ lưu khi đã nhận diện chắc trang ghi công/quảng cáo.
+        if (outcome?.cacheable && outcome.failed === 0 && outcome.overlays.length > 0 && !isCancelled() && isPageCacheable(scanImage.url)) {
+          saveCachedPage(scanImage.url, targetLanguage, { width: sourceWidth, height: sourceHeight }, outcome.overlays, series);
         }
-      } else if (translateDuringScan && scanSegments.length > 0) {
-        await translateGGResults(scanSegments, scanImage, image);
       }
       console.info('[GG Lens OCR] scan-only result saved:', scanSegments.length);
       setOcrText(translateDuringScan
@@ -2988,7 +3029,12 @@ export default function useMangaTranslator() {
 
   // Background scan dùng ảnh phụ nhưng không được làm thay đổi ảnh người dùng đang xem.
   // Khôi phục imageRef trước khi chuyển sang hàm dịch kế tiếp.
-  const translateGGResults = async (segmentsOverride?: GGScanSegment[], targetImage?: UploadedImage, targetElement?: HTMLImageElement) => {
+  const translateGGResults = async (
+    segmentsOverride?: GGScanSegment[],
+    targetImage?: UploadedImage,
+    targetElement?: HTMLImageElement,
+    series = getReaderSeries(),
+  ) => {
     trackEvent('image_translation_start');
     const translationRunId = scanCancellationRef.current;
     const isCancelled = () => scanCancellationRef.current !== translationRunId;
@@ -3025,7 +3071,9 @@ export default function useMangaTranslator() {
       const suspects: Array<Record<string, unknown>> = [];
       const kept = latinFiltered.filter((segment) => {
         const explain: NonDialogueExplain = {};
-        const reason = classifyNonDialogue(segment, context, explain);
+        const reason = isPreservedSkillName(segment.text, series ?? null)
+          ? 'ten-chieu'
+          : classifyNonDialogue(segment, context, explain);
         if (reason) skipped.push({ text: segment.text, reason });
         else if (explain.strength || explain.big) suspects.push({ text: segment.text, ...explain });
         return !reason;
@@ -3054,10 +3102,17 @@ export default function useMangaTranslator() {
     try {
       setIsProcessing(true);
       setOcrText(`Đang dịch ${segments.length} vùng chữ...`);
-      const lookupPrefetched = await prefetchPageTranslations(
-        segments.map((segment) => ({ text: segment.text, source: segment.sourceLanguage || sourceLanguage })),
+      const imageWidth = targetElement?.naturalWidth || imageRef.current?.naturalWidth || imageSize.width;
+      const imageHeight = targetElement?.naturalHeight || imageRef.current?.naturalHeight || imageSize.height;
+      const prefetched = await prefetchPageTranslations(
+        segments.map(({ text, sourceLanguage: detected, box }) => ({
+          text, source: detected || sourceLanguage,
+          position: { x: (box.x + box.width / 2) / imageWidth, y: (box.y + box.height / 2) / imageHeight },
+        })),
         targetLanguage,
         getReadoraRequestHeaders(createReadoraJobId()),
+        translateImage.url.startsWith('blob:') || translateImage.url.startsWith('data:') ? '' : translateImage.url,
+        series,
       );
       if (isCancelled()) return;
       const translationConcurrency = 3;
@@ -3082,7 +3137,7 @@ export default function useMangaTranslator() {
         );
 
         try {
-          const translatedText = lookupPrefetched(segment.text, sourceLanguageForSegment) ?? await translateText(
+          const rawTranslation = prefetched.lookup(index) ?? await translateText(
             segment.text,
             targetLanguage,
             sourceLanguageForSegment,
@@ -3090,6 +3145,7 @@ export default function useMangaTranslator() {
             "google",
             { googleWebOnly: true, imageTranslation: true },
           );
+          const translatedText = targetLanguage === 'vi' ? normalizeDialogueQuotes(rawTranslation) : rawTranslation;
           if (isUntranslated(segment.text, translatedText, targetLanguage)) {
             // Google trả lại nguyên văn hoặc chỉ phiên âm (tên riêng, logo): giữ chữ gốc.
             translationAudit.push({
@@ -3197,21 +3253,23 @@ export default function useMangaTranslator() {
             ocrText: segment.text,
             sentenceText: segment.text,
             translatedText,
+            transparentBackground: true,
             opaqueBackground: hasOpaqueWhiteBackground,
             backgroundTone,
             ...(() => {
               const sourceImage = targetElement ?? imageRef.current;
               if (!sourceImage) return {};
               const colors = sampleOverlayColors(sourceImage, expandedBox, sourceWidth, sourceHeight) ?? {};
-              // Xóa nét chữ gốc theo loại nền; lỗi (ảnh khác nguồn...) thì giữ ô màu nền như cũ.
+              // Chỉ vá các nét nhận diện được. Nếu không tách được nét, giữ ảnh và dùng chữ có viền.
               const patch = eraseTextPatch(sourceImage, expandedBox, sourceWidth, sourceHeight, segment.textBoxes);
               if (patch?.method && process.env.NODE_ENV !== 'production') {
                 console.info('[Readora xóa chữ]', JSON.stringify({ text: segment.text.slice(0, 40), method: patch.method }));
               }
-              // Đợt 5H: vùng trong bong bóng để xếp chữ dịch (không tìm được thì xếp theo khung chữ như cũ).
+              // Tìm vùng an toàn trong bong bóng. Nếu thiếu căn cứ, chỉ xếp trong khung chữ gốc.
               const bubbleBox = findBubbleInterior(
                 sourceImage, segment.textBox ?? segment.box, sourceWidth, sourceHeight, translatedText,
                 segments.filter((other) => other !== segment).map((other) => other.textBox ?? other.box),
+                segment.textBoxes,
               );
               // Đợt 8D: cỡ và độ dày nét chữ gốc để chữ dịch giống bản gốc.
               const sourceStyle = measureSourceText(sourceImage, segment.textBoxes, sourceWidth, sourceHeight);
@@ -3280,7 +3338,7 @@ export default function useMangaTranslator() {
           performance.now() - started,
         )}ms${failedCount > 0 ? `; bỏ qua ${failedCount} vùng lỗi.` : '.'}`,
       );
-      return { overlays: createdOverlays, failed: failedCount };
+      return { overlays: createdOverlays, failed: failedCount, cacheable: prefetched.cacheable };
     } catch (error) {
       console.error('[GG Lens translation] failed:', error);
       setOcrText(`Dịch thất bại: ${error instanceof Error ? error.message : 'lỗi không xác định'}`);

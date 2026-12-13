@@ -163,6 +163,7 @@ export default function PreviewCanvas({
   const editorStyle = activeEditorRegion
     ? getOverlayEditorStyle(activeEditorRegion)
     : null
+  const overlayStyles = currentOverlays.map((overlay) => ({ overlay, style: getOverlayStyle(overlay) }))
 
   return (
     <div
@@ -289,8 +290,8 @@ export default function PreviewCanvas({
           )}
 
           {/* Miếng vá xóa chữ gốc nằm dưới ô dịch. */}
-          {currentOverlays.map((overlay) => {
-            const patchStyle = overlay.patch ? getPatchStyle?.(overlay) : null
+          {overlayStyles.map(({ overlay, style }) => {
+            const patchStyle = style && overlay.patch ? getPatchStyle?.(overlay) : null
             if (!overlay.patch || !patchStyle) return null
             return (
               // eslint-disable-next-line @next/next/no-img-element -- ảnh data URL nhỏ tạo trên trình duyệt
@@ -306,9 +307,7 @@ export default function PreviewCanvas({
             )
           })}
 
-          {currentOverlays.map((overlay) => {
-            const style = getOverlayStyle(overlay)
-
+          {overlayStyles.map(({ overlay, style }) => {
             if (!style) return null
 
             return (

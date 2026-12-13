@@ -4,6 +4,11 @@ import { getDictionaryContext, verifyVietnameseTerms, type DictionaryContext } f
 import { findTranslation, findTranslations, rememberTranslation, rememberTranslations } from "@/lib/translationMemory";
 import { googleGroupTranslator, translatePageWithContext } from "@/lib/contextTranslate";
 import { geminiGroupTranslator, isAiTranslateEnabled } from "@/lib/aiTranslate";
+import {
+  applyDialogueAddress, normalizeDialogueQuotes, normalizeSeriesId, resolveDialogueRole,
+  restoreVocative, seriesDialogueNames, splitVocative, type DialogueRole,
+} from "@/lib/seriesDialogue";
+import { pageIdentityFromImageUrl } from "@/lib/pageCacheKey";
 
 export const runtime = "nodejs";
 
@@ -195,7 +200,7 @@ export async function POST(request: NextRequest) {
   try {
     const sessionId = request.headers.get("x-readora-session-id") || "unknown-session";
     const requestJobId = request.headers.get("x-readora-job-id") || "unknown-job";
-    const { text, texts, source = "auto", target = "vi", imageTranslation = false, jobId, context = false, series } = await request.json();
+    const { text, texts, source = "auto", target = "vi", imageTranslation = false, jobId, context = false, series, image, positions } = await request.json();
     const jobIdForLog = typeof jobId === "string" && jobId ? jobId : requestJobId;
     console.info("[translate-text] request", { sessionId, jobId: jobIdForLog, batch: Array.isArray(texts) ? texts.length : undefined });
 
@@ -206,24 +211,44 @@ export async function POST(request: NextRequest) {
       if (!valid) {
         return NextResponse.json({ error: "Danh sách câu dịch không hợp lệ" }, { status: 400 });
       }
+      const contextualVietnamese = context === true && normalizeLanguage(String(target)) === "vi";
+      const seriesId = context === true ? normalizeSeriesId(series) : undefined;
+      let roles: Array<DialogueRole | undefined> = [];
       // Đợt 7A–7B: trang đọc gửi context: true (cả trang theo thứ tự đọc) và series = mã truyện.
       if (context === true) {
-        const seriesId = typeof series === "string" && /^[\w-]{1,64}$/.test(series) ? series : undefined;
+        const pageId = typeof image === "string" && image.length <= 2000 ? pageIdentityFromImageUrl(image) : null;
+        if (pageId && Array.isArray(positions) && positions.length === texts.length && contextualVietnamese) {
+          roles = positions.map((position) => {
+            if (!position || typeof position.x !== "number" || typeof position.y !== "number" ||
+                !Number.isFinite(position.x) || !Number.isFinite(position.y)) return;
+            return resolveDialogueRole(seriesId, pageId, position);
+          });
+        }
         try {
           // Đợt 7C: có GEMINI_API_KEY thì thử Gemini trước, hết lượt/lỗi thì Google.
           const translators = isAiTranslateEnabled() ? [geminiGroupTranslator, googleGroupTranslator] : [googleGroupTranslator];
-          const page = await translatePageWithContext(texts as string[], String(source), String(target), { series: seriesId, translators });
+          const page = await translatePageWithContext(texts as string[], String(source), String(target), { series: seriesId, translators, roles });
           console.info("[translate-text] context", { lines: texts.length, provider: page.provider, names: page.names });
           return NextResponse.json(
-            { results: page.texts.map((value) => ({ text: value, provider: page.provider })), names: page.names },
+            { results: page.texts.map((value) => ({ text: value, provider: page.provider })), names: page.names, cacheable: page.cacheable },
             { headers: { "Cache-Control": "no-store" } },
           );
         } catch (error) {
           console.warn("[translate-text] dịch cả trang có ngữ cảnh lỗi, chuyển sang từng câu:", error instanceof Error ? error.message : error);
         }
       }
-      const results = await translateImageBatch(texts as string[], String(source), String(target));
-      return NextResponse.json({ results }, { headers: { "Cache-Control": "no-store" } });
+      const names = seriesDialogueNames(seriesId);
+      const spoken = contextualVietnamese ? texts.map((line, index) => splitVocative(line, roles[index], names)) : undefined;
+      const results = await translateImageBatch(spoken?.map(({ clause }) => clause) ?? texts as string[], String(source), String(target));
+      if (spoken) {
+        results.forEach((result, index) => {
+          if ("text" in result) {
+            const translated = restoreVocative(result.text, spoken[index]);
+            result.text = normalizeDialogueQuotes(applyDialogueAddress(translated, texts[index], roles[index]));
+          }
+        });
+      }
+      return NextResponse.json({ results, ...(context === true ? { cacheable: false } : {}) }, { headers: { "Cache-Control": "no-store" } });
     }
 
     if (typeof text !== "string" || !text.trim()) {

@@ -19,6 +19,8 @@ export type TranslationOverlay = {
   // Màu nền lấy quanh vùng chữ và màu chữ tương phản (đợt 2); thiếu thì dùng nền trắng, chữ đen.
   fillColor?: string
   textColor?: string
+  // Tự dịch Lens giữ nền trong suốt ngay cả khi không phân biệt được nét chữ gốc.
+  transparentBackground?: boolean
   // Miếng vá đã xóa nét chữ gốc (ảnh nhỏ, tọa độ theo ảnh gốc), đặt dưới chữ dịch.
   // `luma`: độ sáng trung bình (0–255) của khung chữ sau khi xóa, để chọn chữ trắng viền đen hay ngược lại
   // khi nền là hình vẽ (đợt 5I-2).

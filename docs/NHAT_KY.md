@@ -612,3 +612,39 @@ Lương góp ý (ảnh truyện 4 khung trên Vercel sau 8D): chữ dịch nhỏ
   - Khối chữ không được nới quá khung chữ gốc 35 % chiều cao mỗi phía: lượt đầu chương Agyeogui Ending ch.64 có hai bong bóng vẽ chồng, vùng tô loang của bong bóng trên lấn sang bong bóng dưới → chữ to ra đè lên nhau (1 cặp); thêm giới hạn này thì hết.
 - Đo (local, cỡ chữ trung vị): truyện 4 khung 19 → 24 px (0 cặp đè, 0 tràn); Agyeogui Ending 37 → 51 px, 0 cặp đè; truyện yêu tinh 14,8 → 20,2 px; ORV 31 → 43 px; Yāo Shén Jì 17,1 → 18,2 px. "Ô tràn" công cụ đo báo là lệch 3–4 px chiều cao do dấu tiếng Việt, mắt không thấy. Cỡ điện thoại (375 px): chữ vẫn đọc được.
 - Còn: ô không tìm được hình bong bóng (bong bóng chạm khung tranh, ví dụ "Điều 1.1…", "Tôi yêu cầu bạn…" ở truyện 4 khung) vẫn xếp theo khung chữ gốc nên chưa lấp được; trên điện thoại các ô này dùng cỡ sàn và hơi lấn ra mép bong bóng.
+
+## 13/12/2026 – Đợt 10A: giữ nguyên trang ghi công, trang tái bản và tên chiêu
+
+- Đọc các dòng OCR gốc trước bước lọc Latin và gộp dòng. Trang ghi công cần nhiều vai trò khác nhau cùng một cụm bố cục. Trang tái bản cần dấu hiệu xuất bản, chữ CJK dọc trên tranh và thiếu bằng chứng thoại rõ. Với trang xen thoại, giữ lời thoại và chỉ bỏ nhãn ghi công hoặc quảng cáo đủ rõ.
+- Theo mã truyện *Adventurer Life After Defeating the Final Boss*, giữ nguyên nét chữ của cụm tên chiêu đứng riêng “MAGNA FLAME HEXA BLAST” của KDT Scans và biến thể “Hexa Flame Magna Explosion” trong bàn giao.
+- Đổi cache overlay trang sang `pc:v4`. Cả GET và POST gửi phiên bản, URL GET tách phản hồi v4 khỏi phản hồi cũ tại CDN. Chỉ lưu overlay rỗng khi đã nhận diện rõ trang ghi công hoặc quảng cáo. Lỗi OCR và kết quả rỗng do lọc riêng từng vùng được quét lại ở lần sau. `tp:v1` giữ nguyên vì 10A chỉ đổi danh sách gửi dịch.
+- Kiểm tra local trong Chrome với Lens thật và phản hồi dịch giả lập. Chương 1 của KDT: trang 1 từ 13 đoạn gửi dịch xuống 0, không miếng vá. Trang 4 tái bản từ 22 đoạn gửi dịch, 24 ô và 15 cặp đè nhau xuống 0. Trang 10 giữ nguyên tên chiêu và còn 1 ô dịch khác, trước đó có 2 ô. Trang thoại số 2 có 8 ô. *Guardian Tales – Kanterbury Days!* ch.24 có 11 ô. *Villains Are Destined to Die* ch.64 có 4, 10 và 6 ô trên ba trang đầu. Cả ba mẫu thoại có 0 cặp ô đè nhau.
+- Kiểm tra route local ứng với GET/POST v3 và v4, đồng thời mô phỏng cache hit trang KDT trong trình duyệt (0 ô, 0 miếng vá). Chưa xác minh Redis/CDN thật. Dữ liệu mô phỏng bao gồm trang ghi công xen thoại, tái bản xen thoại, vai trò lặp, thoại Nhật viết dọc và tên chiêu ngoài bộ truyện. TypeScript đạt. Lint giữ nguyên số lỗi và cảnh báo nền.
+
+## 13/12/2026 – Đợt 10B: chỉ xóa nét chữ gốc
+
+- Trên nền phẳng/chuyển sắc, dò nét liên thông theo từng dòng Lens, cần có lõi chữ đủ tương phản và nằm trong vùng chữ nới nhẹ. Loại đường viền hoặc nét tóc chạy qua vùng OCR và đốm sáng rời. Chỉ khử răng cưa sát nét được chấp nhận. Miếng vá có alpha bằng 0 ngoài mặt nạ, tránh việc một ô dán lại chữ mà ô bên cạnh đã xóa.
+- Nền phức tạp vẫn thử tách theo màu và tách nét theo độ sáng. Nếu cả hai đều thiếu bằng chứng, giữ ảnh gốc. Cả hai chế độ đọc tự dịch Lens dùng chữ có viền trên nền trong suốt, kể cả khi không tạo được miếng vá. Cách vẽ ô nhập tay giữ nguyên. `pc:v4` giữ nguyên vì miếng vá luôn dựng lại ở client.
+- Dùng ảnh gốc chương 1 của KDT Scans và cùng câu dịch giả lập để chụp trước/sau. Ảnh 4 (trang 17) có 2.882 điểm đổi trước khi sửa và 0 sau sửa trong dải mép tóc được đo (64 × 164 px). Dải viền trái có 0 điểm đổi. Ảnh 9 (trang 2) có 175 điểm tối dưới ngưỡng 200/255 còn sót trong hai vùng đầu dòng được đo trước khi sửa, sau sửa còn 0. Viền phải và góc bậc của ô thoại đều có 0 điểm đổi sau sửa.
+- Kiểm tra lại cache hit mô phỏng và quét Lens trên cả hai trang: dữ liệu PNG miếng vá trùng nhau, không gọi dịch khi cache hit. Hồi quy local trên *Guardian Tales – Kanterbury Days!* ch.24 và hai trang hiển thị đầu của *Villains Are Destined to Die* ch.64: 11 ô và 14 ô, 0 cặp đè. TypeScript đạt và không thêm lỗi/cảnh báo lint. Chưa commit hoặc push.
+
+## 13/12/2026 – Đợt 10C: Giữ bản dịch trong bong bóng
+
+- Dò nền từ vùng liên thông chiếm nhiều diện tích giữa khung OCR. Quầng sáng cho phép thay đổi màu từ từ trong giới hạn. Thu hẹp khe thông và co mặt nạ để chừa viền răng cưa. Vùng chạm mép ảnh cắt bị chặn theo các dòng OCR ở phía có nguy cơ loang, bỏ dòng biên bất thường khi đủ dữ liệu.
+- Hai chế độ đọc đo chiều rộng và phần nét từng dòng, tính cả dấu và khoảng hở cho viền chữ. Chỉ dùng vùng theo hình bong bóng, hình chữ nhật nằm trong mặt nạ hoặc khung OCR thu vào trong. Khi chữ không xếp được, giữ ảnh gốc ở vùng đó. Hình học vẫn tính lại phía trình duyệt, nên giữ `pc:v4`.
+- Kiểm tra local bằng Lens thật, dùng cùng câu dịch trước/sau. Ảnh 2 ở ch.1 trang 24, ảnh 5 và 6 ở trang 14. Trên bốn bong bóng mẫu, số dòng có hộp nét chạm/vượt vùng an toàn khoanh trong viền giảm từ 12 xuống 0 ở viewport máy tính 1.180 px và từ 13 xuống 0 ở viewport điện thoại 390 px. Khoảng hở nhỏ nhất lần lượt 4,9 và 4,2 px hiển thị. Bong bóng trên ảnh 6 dùng khung OCR dự phòng và có cỡ nhỏ nhất 7,8 px ở điện thoại.
+- Chữ gốc in đậm dính thành nét dài ở ảnh 5 được nhận đúng khi vẫn nằm trong khung dòng OCR. Kiểm tra lại ảnh 4 và 9 của 10B cho PNG miếng vá trùng khớp. Truyện 4-koma ch.24 có 11 ô và ba trang webtoon ch.64 có 20 ô, 0 cặp ô đè. Kiểm tra mở lại từ cache mô phỏng và chế độ từng trang trên hai trang mẫu. TypeScript đạt, không thêm cảnh báo lint.
+
+## 13/12/2026 – Đợt 10D · Gộp lời thoại và rà dấu ngoặc kép
+
+- Ảnh 3 nằm ở trang 23 chương 1 bản KDT Scans. Lens tách riêng “MIGHT” vì chữ lớn, lệch sang phải so với phần thoại. Vùng sáng khép kín xác nhận cả hai đoạn cùng bong bóng. Hai ô trong mẫu trở thành một ô và giữ đủ 5 khung OCR. Mặt nạ xóa nét trên nền phức tạp tính theo chiều cao từng dòng khi nét nằm trọn trong khung của dòng lớn.
+- Câu đã duyệt của truyện hiển thị “Might! Cậu cần được chữa lành ngay…!”. Gợi ý dịch giữ tên Might và thuật ngữ “nghề nghiệp”. Chuẩn hóa dấu nháy có cặp cho bản tiếng Việt, giữ dấu nháy trong tên. Các mẫu kiểm tra vẫn giữ “bạn” và cặp “anh/em” khi phù hợp.
+- Dùng `tp:v2` và `pc:v5`. Hai khóa có mã truyện và phiên bản bảng thoại. Khi Gemini đang bật mà phải dùng Google dự phòng, trả bản dịch cho người đọc và bỏ qua việc ghi cache trang để Gemini có thể thử lại lần sau.
+- Kiểm tra local với ảnh gốc và Lens thật, bản dịch thử nghiệm. Trang 23 từ 7 xuống 6 ô dịch, trang 2 vẫn 8 ô, trang 17 vẫn 1 ô. 4-koma có 11 ô, ba trang webtoon có 4, 10 và 6 ô. Lượt nạp lại cache giả lập cho ảnh chụp trùng lượt quét mới. Các ca API giả lập đã kiểm tra sai số kết quả, Gemini lỗi rồi phục hồi, giảm xuống dịch từng câu, tách bộ nhớ theo truyện và phiên bản. Chưa kiểm tra Gemini, Redis hoặc CDN thật.
+- Ảnh đối chiếu `C:\LeDucLuong\_Luu_Tru_Ngoai\readora-10D-20261213-172850\anh-3-doi-chieu-10D.png`.
+
+### 13/12/2026 · 10D · Dịch theo vai trong từng bong bóng
+
+- Bỏ câu tiếng Việt đặt sẵn cho ảnh 3. Máy chủ xác định vai đã đối chiếu theo mã ảnh và tọa độ bong bóng. Gemini nhận vai theo thứ tự từng ô để xử lý khi người nói thay đổi. Với Google, gửi mệnh đề nguyên văn để dịch, giữ tên người được gọi và chỉnh đại từ ngôi hai khi đã xác định vai. Ô chưa rõ vai giữ cách dịch của nhà cung cấp.
+- Gom kết quả theo thứ tự ô, để câu OCR trùng nhau ở hai vị trí vẫn có thể mang hai cách xưng hô. Tách cache theo vai đã xác định và nâng phiên bản `tp:v3`, `pc:v6`.
+- Chrome cục bộ với Lens và Google Dịch thật đã kiểm tra các trang 2, 14, 23 và 24 của chương 1 KDT Scans. Ảnh 3 dịch thành “Might! Cậu cần được chữa lành ngay lập tức...!” và dùng dấu ngoặc kép cho “nghề nghiệp”. Kiểm tra giả lập thêm các vị trí trùng câu, vai khác, đổi truyện, Gemini lỗi và phục hồi.

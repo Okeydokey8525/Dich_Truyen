@@ -6,7 +6,7 @@ import type { BubbleShape, SelectionRect } from '@/components/types'
 // cho tới viền bong bóng; lấp lỗ (nét chữ sót lại); trong các hình chữ nhật nằm gọn trong vùng và chứa
 // tâm khung chữ, chọn hình cho cỡ chữ ước tính lớn nhất với chính câu dịch (số ký tự, từ dài nhất).
 // Bong bóng hở hoặc chữ trên nền trơn: vùng tô dừng ở mép vùng cắt; vẫn dùng được vì cả vùng cùng màu nền.
-// Không tìm được (nền tranh rối, ảnh khác nguồn) → null, trình đọc giữ cách xếp cũ theo khung chữ.
+// Không tìm được (nền tranh rối, ảnh khác nguồn) → null, trình đọc thu chữ trong khung OCR.
 
 const MAX_WORK_SIZE = 240
 let lastReason = ''
@@ -21,13 +21,31 @@ export function findBubbleInterior(
   text = '',
   // Khung chữ của các ô khác trên cùng trang: không được lấn vào (chữ trên nền trơn nằm sát nhau).
   obstacles: SelectionRect[] = [],
+  lineBoxes: SelectionRect[] = [],
 ): (SelectionRect & { shape?: BubbleShape }) | null {
   // Bản chạy local ghi thời gian để đo (performance.getEntriesByName('readora-bubble')).
-  if (process.env.NODE_ENV === 'production') return findBubbleInteriorCore(source, box, imageWidth, imageHeight, text, obstacles)
+  if (process.env.NODE_ENV === 'production') return findBubbleInteriorCore(source, box, imageWidth, imageHeight, text, obstacles, lineBoxes)
   const start = performance.now()
-  const result = findBubbleInteriorCore(source, box, imageWidth, imageHeight, text, obstacles)
+  const result = findBubbleInteriorCore(source, box, imageWidth, imageHeight, text, obstacles, lineBoxes)
   performance.measure('readora-bubble', { start, detail: { found: Boolean(result), reason: lastReason } })
   return result
+}
+
+export function sharesClosedBubble(
+  source: CanvasImageSource,
+  imageWidth: number,
+  imageHeight: number,
+  first: SelectionRect,
+  second: SelectionRect,
+) {
+  const x = Math.min(first.x, second.x)
+  const y = Math.min(first.y, second.y)
+  const bounds = {
+    x, y,
+    width: Math.max(first.x + first.width, second.x + second.width) - x,
+    height: Math.max(first.y + first.height, second.y + second.height) - y,
+  }
+  return Boolean(findBubbleInteriorCore(source, bounds, imageWidth, imageHeight, '', [], [], [first, second]))
 }
 
 function findBubbleInteriorCore(
@@ -37,13 +55,15 @@ function findBubbleInteriorCore(
   imageHeight: number,
   text: string,
   obstacles: SelectionRect[],
+  lineBoxes: SelectionRect[],
+  sharedLines?: [SelectionRect, SelectionRect],
 ): (SelectionRect & { shape?: BubbleShape }) | null {
   if (!imageWidth || !imageHeight || box.width < 4 || box.height < 4) return null
   if (box.width * box.height > imageWidth * imageHeight * 0.2) return fail('bigbox')
 
   // Vùng cắt giới hạn luôn độ nới tối đa khi chữ nằm trên nền trơn/bong bóng hở.
   const padX = Math.max(24, box.width * 0.7, box.height * 0.7)
-  const padY = Math.max(24, box.height * 1.2, box.width * 0.5)
+  const padY = Math.max(24, box.height * 1.2, box.width * (sharedLines ? 0.9 : 0.5))
   const left = Math.max(0, Math.floor(box.x - padX))
   const top = Math.max(0, Math.floor(box.y - padY))
   const right = Math.min(imageWidth, Math.ceil(box.x + box.width + padX))
@@ -105,49 +125,79 @@ function findBubbleInteriorCore(
     const oy1 = Math.min(height - 1, Math.ceil((other.y + other.height - top) * scale) + 2)
     for (let y = oy0; y <= oy1; y += 1) for (let x = ox0; x <= ox1; x += 1) blocked[y * width + x] = 1
   }
-  const passable = (index: number) => {
+  const eligible = new Uint8Array(total)
+  const lightBackground = Math.min(bgR, bgG, bgB) >= 190
+  for (let index = 0; index < total; index += 1) {
     const x = index % width
     const y = (index - x) / width
-    // Trong khung chữ cũng chỉ đi qua điểm cùng màu nền: khung chữ là hình chữ nhật, góc của nó có thể thò
-    // ra ngoài viền bong bóng elip (đợt 5I-2, manhwa bong bóng to). Nét chữ thành lỗ, bước 2 lấp lại.
-    if (blocked[index] && !inBox(x, y)) return false
+    if (blocked[index] && !inBox(x, y)) continue
     const offset = index * 4
-    return Math.abs(pixels[offset] - bgR) + Math.abs(pixels[offset + 1] - bgG) + Math.abs(pixels[offset + 2] - bgB) < COLOR_TOLERANCE
+    const drift = Math.abs(pixels[offset] - bgR) + Math.abs(pixels[offset + 1] - bgG) + Math.abs(pixels[offset + 2] - bgB)
+    if (drift < COLOR_TOLERANCE) {
+      eligible[index] = 1
+    } else if (lightBackground && drift < 132 && x > 0 && x < width - 1 && y > 0 && y < height - 1) {
+      // Quầng trắng mờ: chấp nhận nền đổi từ từ, nhưng dừng ở nét viền và ở một giới hạn màu tuyệt đối.
+      const difference = (a: number, b: number) =>
+        Math.abs(pixels[a * 4] - pixels[b * 4]) + Math.abs(pixels[a * 4 + 1] - pixels[b * 4 + 1]) + Math.abs(pixels[a * 4 + 2] - pixels[b * 4 + 2])
+      if (difference(index - 1, index + 1) < 105 && difference(index - width, index + width) < 105) eligible[index] = 1
+    }
   }
 
-  // 1) Tô loang từ khung chữ.
+  // Cắt các khe thông hẹp trước khi loang, để đường răng cưa hở không dẫn loang sang nền bên cạnh.
+  const narrow = Math.min(boxRight - boxLeft, boxBottom - boxTop) < 16 ? 1 : 2
+  const passable = new Uint8Array(total)
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const index = y * width + x
+      passable[index] = eligible[index] && eligible[y * width + Math.max(0, x - narrow)] &&
+        eligible[y * width + Math.min(width - 1, x + narrow)] &&
+        eligible[Math.max(0, y - narrow) * width + x] &&
+        eligible[Math.min(height - 1, y + narrow) * width + x] ? 1 : 0
+    }
+  }
+  // Chọn vùng liên thông phủ nhiều nền nhất giữa khung OCR, bỏ các lỗ nhỏ bên trong chữ.
+  const centerWorkX = Math.round((boxLeft + boxRight) / 2)
+  const centerWorkY = Math.round((boxTop + boxBottom) / 2)
+  const innerX = Math.floor((boxRight - boxLeft) * 0.16)
+  const innerY = Math.floor((boxBottom - boxTop) * 0.16)
   const mask = new Uint8Array(total)
+  const visited = new Uint8Array(total)
   const queue = new Int32Array(total)
+  let bestCoverage = 0
+  let bestSize = 0
   let head = 0
   let tail = 0
-  // Điểm bắt đầu: điểm cùng màu nền ở phần giữa khung chữ (thu 20 % mỗi phía), tránh các góc khung có thể
-  // nằm ngoài bong bóng; không có thì lấy mọi điểm cùng màu nền trong khung, rồi mới tới cả khung như cũ.
-  const seedFrom = (inset: number, needPassable: boolean) => {
-    const insetX = Math.floor((boxRight - boxLeft) * inset)
-    const insetY = Math.floor((boxBottom - boxTop) * inset)
-    for (let y = boxTop + insetY; y <= boxBottom - insetY; y += 1) {
-      for (let x = boxLeft + insetX; x <= boxRight - insetX; x += 1) {
-        const index = y * width + x
-        if (mask[index] || (needPassable && !passable(index))) continue
-        mask[index] = 1
-        queue[tail++] = index
+  const inCore = (x: number, y: number) =>
+    x >= boxLeft + innerX && x <= boxRight - innerX && y >= boxTop + innerY && y <= boxBottom - innerY
+  for (let y = boxTop + innerY; y <= boxBottom - innerY; y += 1) {
+    for (let x = boxLeft + innerX; x <= boxRight - innerX; x += 1) {
+      const seed = y * width + x
+      if (!passable[seed] || visited[seed]) continue
+      head = 0
+      tail = 1
+      queue[0] = seed
+      visited[seed] = 1
+      let coverage = 0
+      while (head < tail) {
+        const current = queue[head++]
+        const px = current % width
+        const py = (current - px) / width
+        if (inCore(px, py)) coverage += 1
+        if (px === 0 || py === 0 || px === width - 1 || py === height - 1) continue
+        for (const next of [current - 1, current + 1, current - width, current + width]) {
+          if (visited[next] || !passable[next]) continue
+          visited[next] = 1
+          queue[tail++] = next
+        }
       }
+      if (coverage < bestCoverage || (coverage === bestCoverage && tail <= bestSize)) continue
+      bestCoverage = coverage
+      bestSize = tail
+      mask.fill(0)
+      for (let i = 0; i < tail; i += 1) mask[queue[i]] = 1
     }
   }
-  seedFrom(0.2, true)
-  if (tail === 0) seedFrom(0, true)
-  if (tail === 0) seedFrom(0, false)
-  while (head < tail) {
-    const current = queue[head++]
-    const x = current % width
-    const y = (current - x) / width
-    if (x === 0 || y === 0 || x === width - 1 || y === height - 1) continue // tới mép vùng cắt: dừng ở đó
-    for (const next of [current - 1, current + 1, current - width, current + width]) {
-      if (mask[next] || !passable(next)) continue
-      mask[next] = 1
-      queue[tail++] = next
-    }
-  }
+  if (!bestSize) return fail('seed')
 
   // 2) Lấp lỗ: điểm không thuộc vùng mà không nối được ra mép vùng cắt là nét sót lại bên trong.
   const outside = new Uint8Array(total)
@@ -175,9 +225,71 @@ function findBubbleInteriorCore(
     if (y < height - 1 && !mask[current + width] && !outside[current + width]) { outside[current + width] = 1; queue[tail++] = current + width }
   }
 
-  // 3) Hình dạng (đợt 5H-2): từ hàng tâm khung chữ đi lên/xuống, mỗi hàng lấy đoạn liền chứa cột tâm.
-  const shapeColumn = Math.round((boxLeft + boxRight) / 2)
-  const shapeRow = Math.round((boxTop + boxBottom) / 2)
+  // Nếu vùng loang chạm mép vùng cắt, giới hạn hướng đó bằng các dòng OCR. Bỏ giá trị cực trị
+  // khi có nhiều dòng, vì ký tự nhiễu sát viền có thể làm một khung Lens lệch ra ngoài.
+  const reachesLeft = Array.from({ length: height }, (_, y) => mask[y * width]).some(Boolean)
+  const reachesRight = Array.from({ length: height }, (_, y) => mask[y * width + width - 1]).some(Boolean)
+  const reachesTop = mask.subarray(0, width).some(Boolean)
+  const reachesBottom = mask.subarray(total - width).some(Boolean)
+  if (sharedLines) {
+    if (!lightBackground || reachesLeft || reachesRight || reachesTop || reachesBottom) return null
+    // Các tâm và phần giữa của hai dòng phải cùng thuộc một vùng trắng khép kín.
+    // Nét chữ là lỗ nhỏ đã lấp; viền ngăn hai bong bóng vẫn nối ra ngoài vùng loang.
+    return sharedLines.every((line) => {
+      const y = Math.round((line.y + line.height / 2 - top) * scale)
+      const pad = line.height * 0.4
+      const x0 = Math.max(0, Math.floor((line.x - left - pad) * scale))
+      const x1 = Math.min(width, Math.ceil((line.x + line.width - left + pad) * scale))
+      const y0 = Math.max(0, Math.floor((line.y - top - pad) * scale))
+      const y1 = Math.min(height, Math.ceil((line.y + line.height - top + pad) * scale))
+      let coverage = 0
+      for (let row = y0; row < y1; row += 1) {
+        for (let x = x0; x < x1; x += 1) coverage += mask[row * width + x]
+      }
+      if (coverage < (x1 - x0) * (y1 - y0) * 0.15) return false
+      return [0.25, 0.5, 0.75].every((position) => {
+        const x = Math.round((line.x + line.width * position - left) * scale)
+        return x >= 0 && x < width && y >= 0 && y < height && outside[y * width + x] === 0
+      })
+    }) ? box : null
+  }
+  const innerEdge = (values: number[], edge: number, leading: boolean) => {
+    if (values.length < 4) return edge
+    values.sort((a, b) => leading ? a - b : b - a)
+    return values[1]
+  }
+  const softPad = Math.max(1, (boxRight - boxLeft) * 0.04)
+  const safeLeft = reachesLeft ? innerEdge(lineBoxes.map((line) => (line.x - left) * scale), boxLeft, true) - softPad : 0
+  const safeRight = reachesRight ? innerEdge(lineBoxes.map((line) => (line.x + line.width - left) * scale), boxRight, false) + softPad : width
+  const safeTop = reachesTop ? boxTop - narrow : 0
+  const safeBottom = reachesBottom ? boxBottom + narrow : height
+  const distance = new Uint16Array(total)
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const index = y * width + x
+      if (outside[index] || (blocked[index] && !inBox(x, y)) || x < safeLeft || x >= safeRight || y < safeTop || y >= safeBottom) continue
+      distance[index] = Math.min(
+        x > 0 ? distance[index - 1] + 1 : 255,
+        y > 0 ? distance[index - width] + 1 : 255,
+      )
+    }
+  }
+  for (let y = height - 1; y >= 0; y -= 1) {
+    for (let x = width - 1; x >= 0; x -= 1) {
+      const index = y * width + x
+      distance[index] = Math.min(
+        distance[index],
+        x + 1 < width ? distance[index + 1] + 1 : 255,
+        y + 1 < height ? distance[index + width] + 1 : 255,
+      )
+      outside[index] = distance[index] <= narrow ? 1 : 0
+    }
+  }
+
+  // 3) Lấy khoảng liền theo từng hàng sau khi co vào trong; dùng cùng mặt nạ cho hình chữ nhật.
+  const shapeColumn = centerWorkX
+  const shapeRow = centerWorkY
+  if (outside[shapeRow * width + shapeColumn]) return fail('center')
   const spanAt = (y: number): [number, number] | null => {
     if (outside[y * width + shapeColumn]) return null
     let l = shapeColumn
@@ -204,7 +316,7 @@ function findBubbleInteriorCore(
       rowHeight: Math.round((1 / scale) * 1000) / 1000,
       left: shapeLeft,
       right: shapeRight,
-      ...(shapeTopRow === 0 || shapeBottomRow === height - 1 ? { open: true } : {}),
+      ...(reachesTop || reachesBottom || reachesLeft || reachesRight ? { open: true } : {}),
     }
     : undefined
 
@@ -212,8 +324,6 @@ function findBubbleInteriorCore(
   const heights = new Int32Array(width)
   const stack = new Int32Array(width + 1)
   // Chỉ nhận hình chứa tâm khung chữ (bong bóng hở / nền trơn vẫn dùng được, vì toàn vùng cùng màu nền).
-  const centerWorkX = Math.round((boxLeft + boxRight) / 2)
-  const centerWorkY = Math.round((boxTop + boxBottom) / 2)
   // Cỡ chữ ước tính (đơn vị điểm làm việc) khi xếp câu dịch vào hình w×h: giới hạn bởi diện tích,
   // bởi từ dài nhất (không cắt đôi từ) và bởi chiều cao một dòng. Không đặt trần ở đây (cỡ hiển thị
   // do overlayLayout giới hạn), nên hình cho chữ to nhất thắng.
@@ -266,7 +376,7 @@ function findBubbleInteriorCore(
   const centerY = box.y + box.height / 2
   const containsCenter = centerX >= result.x && centerX <= result.x + result.width && centerY >= result.y && centerY <= result.y + result.height
   if (!containsCenter) return fail('center')
-  if (result.width * result.height < box.width * box.height * 0.8) return fail('small')
+  if (result.width * result.height < box.width * box.height * 0.35) return fail('small')
   lastReason = 'ok'
   return {
     ...(shape ? { shape } : {}),

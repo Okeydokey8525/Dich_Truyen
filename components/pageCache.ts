@@ -1,17 +1,19 @@
 // Phía trình duyệt của cache cả trang (đợt 4B): hỏi /api/page-cache trước khi chạy Lens,
 // lưu kết quả sau khi dịch xong. Lỗi mạng/kho thì coi như chưa có cache, đọc như bình thường.
-import { pageIdentityFromImageUrl, type CachedOverlay, type CachedPage } from '@/lib/pageCacheKey'
+import { PAGE_CACHE_VERSION, pageIdentityFromImageUrl, type CachedOverlay, type CachedPage } from '@/lib/pageCacheKey'
 import type { TranslationOverlay } from '@/components/types'
+import { seriesDialogueVersion } from '@/lib/seriesDialogue'
 
 const LOOKUP_TIMEOUT_MS = 2500
 
 export const isPageCacheable = (imageUrl: string) => pageIdentityFromImageUrl(imageUrl) !== null
 
-export async function loadCachedPage(imageUrl: string, target: string): Promise<CachedPage | null> {
+export async function loadCachedPage(imageUrl: string, target: string, series?: string): Promise<CachedPage | null> {
   const controller = new AbortController()
   const timeout = window.setTimeout(() => controller.abort(), LOOKUP_TIMEOUT_MS)
   try {
-    const params = new URLSearchParams({ image: imageUrl, target })
+    const params = new URLSearchParams({ image: imageUrl, target, v: PAGE_CACHE_VERSION, dialogue: seriesDialogueVersion(series) })
+    if (series) params.set('series', series)
     const response = await fetch(`/api/page-cache?${params}`, { signal: controller.signal })
     if (!response.ok) return null
     const data = (await response.json()) as { hit?: boolean; page?: CachedPage }
@@ -30,6 +32,7 @@ export function saveCachedPage(
   target: string,
   size: { width: number; height: number },
   overlays: TranslationOverlay[],
+  series?: string,
 ) {
   const payload: CachedPage = {
     width: size.width,
@@ -51,7 +54,7 @@ export function saveCachedPage(
   void fetch('/api/page-cache', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ image: imageUrl, target, ...payload }),
+    body: JSON.stringify({ image: imageUrl, target, v: PAGE_CACHE_VERSION, series, dialogue: seriesDialogueVersion(series), ...payload }),
     keepalive: true,
   }).catch(() => undefined)
 }

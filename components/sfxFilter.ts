@@ -40,6 +40,38 @@ const AD_PATTERN = new RegExp([
   String.raw`^\W*(?:read(?:ing)?|this\s+(?:manga|comic|book)\s+reads)\s+(?:from\s+)?(?:right\s+to\s+left|left\s+to\s+right|top\s+to\s+bottom)\W*$`,
 ].join('|'), 'iu')
 
+const CREDIT_ROLES = [
+  /^translat(?:ion|ors?)(?: staff)?$/iu,
+  /^typesett(?:ing|ers?)(?: staff)?$/iu,
+  /^clean(?:ing|ers?)(?: staff)?$/iu,
+  /^proofread(?:ing|ers?)?(?: staff)?$/iu,
+  /^redraw(?:ing|ers?)?(?: staff)?$/iu,
+  /^edit(?:ing|ors?)(?: staff)?$/iu,
+]
+const CREDIT_GROUP = /^[\p{L}\p{N}][\p{L}\p{N} ._’'-]{1,32}\s+(?:scans|scanlations?)$/iu
+const CREDIT_SUPPORT = /^(?:(?:patreon|discord|ko-?fi)\b|(?:you can )?support us\b)/iu
+const REPRINT = /重\s*版|再\s*版|増\s*刷/u
+const BOOK_PROMOTION = /原\s*作|小\s*説|シ\s*リ\s*ー\s*ズ|刊\s*行|連\s*続|[0-9０-９]\s*巻/u
+const normalizeLabel = (text: string) => text.normalize('NFKC').replace(/\s+/gu, ' ').trim()
+
+const FINAL_BOSS_SKILLS = new Set(['magna flame hexa blast', 'hexa flame magna explosion'])
+
+export function isPreservedSkillName(text: string, series: string | null): boolean {
+  return series === '424128bc-63a6-4d23-900b-f3eca5be8f8d' &&
+    FINAL_BOSS_SKILLS.has(normalizeLabel(text.replace(/[:：]/gu, ' ')).replace(/[!！.。…]+$/u, '').trim().toLowerCase())
+}
+
+export function isCreditLabel(text: string): boolean {
+  const label = normalizeLabel(text)
+  return CREDIT_GROUP.test(label) || CREDIT_ROLES.some((role) => role.test(label)) ||
+    CREDIT_SUPPORT.test(label) || /^staff$/iu.test(label)
+}
+
+export function isBookPromotionLabel(text: string): boolean {
+  const label = normalizeLabel(text).replace(/\s/gu, '')
+  return /^(?:大?好評発売中[!！]*|連続重版[!！]*|原作小説第?[0-9~～–-]+巻|定価[/：:].+)$/u.test(label)
+}
+
 const JA_SFX = [
   'ドン', 'ドド', 'ゴゴ', 'ゴゴゴ', 'ゴォ', 'ゴッ', 'ガッ', 'ガン', 'ガタ', 'ガシャ', 'ガチャ', 'ガラ', 'バン', 'バキ', 'バシ', 'バタ', 'バサ',
   'ドキ', 'ドクン', 'ドサ', 'ドカ', 'ドガ', 'ズン', 'ズド', 'ズズ', 'ザッ', 'ザワ', 'ザァ', 'シーン', 'シュ', 'スッ', 'スタ', 'ススッ',
@@ -220,6 +252,56 @@ export function ringUniformity(source: CanvasImageSource, box: SelectionRect, im
   const close = ring.filter((offset) =>
     Math.abs(pixels[offset] - red) + Math.abs(pixels[offset + 1] - green) + Math.abs(pixels[offset + 2] - blue) < 60).length
   return close / ring.length
+}
+
+/** Nhận diện từ dòng Lens gốc để dấu hiệu ghi công không mất khi gộp dòng hoặc lọc Latin. */
+export function classifyPageArtwork(
+  lines: SegmentLike[], source: CanvasImageSource, width: number, height: number,
+): { skip: 'ghi-cong' | 'quang-cao' | null; hasCreditBlock: boolean; hasReprintLayout: boolean } {
+  const normalized = lines.map((line) => ({ ...line, text: normalizeLabel(line.text) }))
+  const roles = normalized.flatMap((line) => {
+    const role = CREDIT_ROLES.findIndex((pattern) => pattern.test(line.text))
+    return role < 0 ? [] : [{ ...line, role }]
+  })
+  const hasGroup = normalized.some(({ text, box }) =>
+    box.y < height * 0.35 && box.width > width * 0.12 && CREDIT_GROUP.test(text))
+  const hasCreditBlock = roles.some((anchor) => {
+    const aligned = roles.filter(({ box }) => Math.abs(box.x - anchor.box.x) <= width * 0.1)
+    const distinctRoles = new Set(aligned.map(({ role }) => role)).size
+    const rows = aligned.map(({ box }) => box.y)
+    return (hasGroup ? distinctRoles >= 2 : distinctRoles >= 3) &&
+      Math.max(...rows) - Math.min(...rows) >= height * 0.1
+  })
+
+  const cjk = normalized.filter(({ text }) => {
+    const letters = text.replace(/[^\p{L}]/gu, '')
+    return letters.length >= 3 && cjkOnly(letters)
+  })
+  const cjkText = cjk.map(({ text }) => text).join(' ')
+  const verticalCjk = cjk.filter(({ box }) => box.height > box.width * 1.4)
+  const hasReprintLayout = cjk.length >= 3 && cjk.length >= normalized.length * 0.6 &&
+    REPRINT.test(cjkText) && BOOK_PROMOTION.test(cjkText) &&
+    verticalCjk.length >= 2
+  const context = { hasCreditBlock, hasReprintLayout }
+  if (!hasCreditBlock && !hasReprintLayout) return { ...context, skip: null }
+
+  const hasDialogue = normalized.some(({ text, box }) => {
+    if (isCreditLabel(text) || AD_PATTERN.test(text) || (hasReprintLayout && isBookPromotionLabel(text))) return false
+    const letters = text.replace(/[^\p{L}]/gu, '')
+    const sentence = /[!?！？。…]$/u.test(text) && letters.length >= 5
+    const horizontalPhrase = box.width > box.height * 2 && text.split(/\s+/u).length >= 4
+    const verticalPhrase = hasReprintLayout && box.height > box.width * 1.4 && letters.length >= 6 && cjkOnly(letters)
+    return (sentence || horizontalPhrase || verticalPhrase) && (ringUniformity(source, box, width, height) ?? 0) >= 0.9
+  })
+  if (hasDialogue) return { ...context, skip: null }
+  if (hasCreditBlock) return { ...context, skip: 'ghi-cong' }
+
+  const samples = verticalCjk.sort((a, b) => b.box.width * b.box.height - a.box.width * a.box.height).slice(0, 12)
+  const overArt = samples.filter(({ box }) => {
+    const uniformity = ringUniformity(source, box, width, height)
+    return uniformity !== null && uniformity < 0.85
+  }).length
+  return { ...context, skip: overArt >= Math.ceil(samples.length * 0.7) ? 'quang-cao' : null }
 }
 
 export type NonDialogueContext = {

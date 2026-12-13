@@ -126,8 +126,8 @@ const StripPage = memo(function StripPage({ image, index, overlays, status, eage
       )}
 
       {/* Miếng vá xóa chữ gốc nằm dưới ô dịch. */}
-      {overlayStyles.map(({ overlay, patchStyle }) =>
-        overlay.patch && patchStyle ? (
+      {overlayStyles.map(({ overlay, style, patchStyle }) =>
+        style && overlay.patch && patchStyle ? (
           // eslint-disable-next-line @next/next/no-img-element -- ảnh data URL nhỏ tạo trên trình duyệt
           <img
             key={`patch-${overlay.id}`}

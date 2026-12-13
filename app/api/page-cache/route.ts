@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { pageIdentityFromImageUrl, type CachedOverlay, type CachedPage, type Rect } from "@/lib/pageCacheKey";
+import { PAGE_CACHE_VERSION, pageIdentityFromImageUrl, type CachedOverlay, type CachedPage, type Rect } from "@/lib/pageCacheKey";
 import { getMany, isSharedStoreEnabled, setMany } from "@/lib/sharedStore";
+import { normalizeSeriesId, seriesDialogueVersion } from "@/lib/seriesDialogue";
 
 // Cache bản dịch cả trang (đợt 4B): người đầu tiên đọc trang thì Lens + dịch rồi lưu;
 // người sau lấy lại vị trí khung chữ + bản dịch, bỏ qua Lens và Google Dịch.
@@ -9,12 +10,9 @@ import { getMany, isSharedStoreEnabled, setMany } from "@/lib/sharedStore";
 
 export const runtime = "nodejs";
 
-// Đợt 7A: v2 vì bản dịch nay dịch cả trang có ngữ cảnh; các trang lưu ở v1 (dịch từng câu) hết hạn dần.
-// Đợt 8A: v3 vì các dòng trong một bong bóng nay gộp thành một ô; trang lưu ở v2 có thể bị cắt
-// thành nhiều ô đè nhau (ảnh độ phân giải cao) và hết hạn dần.
-const KEY_VERSION = "pc:v3";
+// Đợt 10D: cache phân biệt bản dịch theo truyện và phiên bản bảng vai thoại.
 const TTL_SECONDS = 90 * 24 * 60 * 60;
-// Trang không có chữ cũng được lưu để khỏi chạy Lens lại, nhưng hạn ngắn hơn phòng khi Lens trả rỗng nhầm.
+// Trang ghi công/quảng cáo được lưu rỗng, có hạn ngắn hơn bản dịch đầy đủ.
 const EMPTY_TTL_SECONDS = 7 * 24 * 60 * 60;
 const MAX_BODY_BYTES = 64 * 1024;
 const MAX_OVERLAYS = 80;
@@ -23,8 +21,9 @@ const MAX_RECTS = 20;
 
 const TARGETS = /^[a-z]{2,3}(?:-[A-Za-z]{2,4})?$/;
 
-const cacheKey = (identity: string, target: string) =>
-  `${KEY_VERSION}:${target}:${createHash("sha1").update(identity).digest("hex")}`;
+const cacheKey = (identity: string, target: string, series?: string) =>
+  `pc:${PAGE_CACHE_VERSION}:${target}:${createHash("sha1")
+    .update(JSON.stringify([identity, series ?? "", seriesDialogueVersion(series)])).digest("hex")}`;
 
 const isNumberIn = (value: unknown, min: number, max: number): value is number =>
   typeof value === "number" && Number.isFinite(value) && value >= min && value <= max;
@@ -73,16 +72,21 @@ const readPage = (body: Record<string, unknown>): CachedPage | null => {
   return { width, height, overlays: result };
 };
 
-const parseRequest = (image: unknown, target: unknown) => {
+const parseRequest = (image: unknown, target: unknown, series?: string) => {
   if (typeof image !== "string" || image.length > 2000) return null;
   if (typeof target !== "string" || !TARGETS.test(target)) return null;
   const identity = pageIdentityFromImageUrl(image);
-  return identity ? cacheKey(identity, target) : null;
+  return identity ? cacheKey(identity, target, series) : null;
 };
 
 export async function GET(request: NextRequest) {
-  const key = parseRequest(request.nextUrl.searchParams.get("image"), request.nextUrl.searchParams.get("target"));
+  const params = request.nextUrl.searchParams;
+  const series = normalizeSeriesId(params.get("series"));
+  const key = parseRequest(params.get("image"), params.get("target"), series);
   if (!key) return NextResponse.json({ error: "Trang không cache được" }, { status: 400 });
+  if (params.get("v") !== PAGE_CACHE_VERSION || params.get("dialogue") !== seriesDialogueVersion(series)) {
+    return NextResponse.json({ hit: false }, { headers: { "Cache-Control": "no-store" } });
+  }
   if (!isSharedStoreEnabled()) return NextResponse.json({ hit: false, enabled: false }, { headers: { "Cache-Control": "no-store" } });
 
   const value = (await getMany([key]))?.[0];
@@ -107,9 +111,11 @@ export async function POST(request: NextRequest) {
   } catch {
     return NextResponse.json({ error: "JSON không hợp lệ" }, { status: 400 });
   }
-  const key = parseRequest(body.image, body.target);
+  const series = normalizeSeriesId(body.series);
+  const key = parseRequest(body.image, body.target, series);
   const page = key ? readPage(body) : null;
   if (!key || !page) return NextResponse.json({ error: "Dữ liệu trang không hợp lệ" }, { status: 400 });
+  if (body.v !== PAGE_CACHE_VERSION || body.dialogue !== seriesDialogueVersion(series)) return NextResponse.json({ saved: false });
   if (!isSharedStoreEnabled()) return NextResponse.json({ saved: false, enabled: false });
 
   // NX: giữ bản lưu đầu tiên, không ai ghi đè được bản dịch đã có.
