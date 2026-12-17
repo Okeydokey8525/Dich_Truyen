@@ -75,8 +75,21 @@ const normalizeLatestChapter = (chapter: any, includedById: Map<string, any>, co
   }
 }
 
-const fetchJson = async (url: string) => {
-  const response = await fetch(url, { headers, cache: 'no-store', signal: AbortSignal.timeout(20_000) })
+type NormalizedManga = ReturnType<typeof normalizeManga>
+const homeCard = (item: Pick<NormalizedManga, 'id' | 'title' | 'cover' | 'status' | 'year' | 'tags'> & { follows?: number | null; rating?: number | null }) => ({
+  id: item.id,
+  title: item.title,
+  description: '',
+  cover: item.cover,
+  status: item.status,
+  year: item.year,
+  tags: item.tags.slice(0, 2),
+  follows: item.follows,
+  rating: item.rating,
+})
+
+const fetchJson = async (url: string, timeout = 20_000) => {
+  const response = await fetch(url, { headers, cache: 'no-store', signal: AbortSignal.timeout(timeout) })
   if (!response.ok) throw new Error(`MangaDex API tráº£ vá» ${response.status}`)
   return response.json()
 }
@@ -406,11 +419,59 @@ export async function GET(request: NextRequest) {
         'order[readableAt]': 'desc',
         'includes[]': 'manga',
       })
-      search.append('includes[]', 'scanlation_group')
+      if (action !== 'home-primary') search.append('includes[]', 'scanlation_group')
       search.append('contentRating[]', 'safe')
       search.append('contentRating[]', 'suggestive')
-      const response = await fetchJsonWithRetry(`${API}/chapter?${search}`)
+      const response = action === 'home-primary'
+        ? await fetchJson(`${API}/chapter?${search}`, 5_000)
+        : await fetchJsonWithRetry(`${API}/chapter?${search}`)
       const includedById = new Map<string, any>((response.included || []).map((item: any) => [item.id, item] as [string, any]))
+      const latestByManga = new Map<string, any>()
+      const recentByManga = new Map<string, Array<{ id: string; chapter: string; publishedAt: string | null; language: string | null }>>()
+      for (const chapter of response.data || []) {
+        const mangaId = chapter.relationships?.find((relation: any) => relation.type === 'manga')?.id
+        if (!mangaId) continue
+        if (!latestByManga.has(mangaId)) latestByManga.set(mangaId, chapter)
+        const list = recentByManga.get(mangaId) ?? []
+        const number = chapter.attributes?.chapter || 'Oneshot'
+        if (list.length < 3 && !list.some((item) => item.chapter === number)) {
+          list.push({ id: chapter.id, chapter: number, publishedAt: chapter.attributes?.publishAt || null, language: chapter.attributes?.translatedLanguage || null })
+        }
+        recentByManga.set(mangaId, list)
+      }
+
+      if (action === 'home-primary') {
+        const ids = [...latestByManga.keys()].slice(0, 15)
+        const search = new URLSearchParams({ limit: String(ids.length), 'includes[]': 'cover_art' })
+        ids.forEach((id) => search.append('ids[]', id))
+        const coverByManga = new Map<string, any>()
+        let coversAvailable = true
+        if (ids.length > 0) {
+          try {
+            const result = await fetchJson(`${API}/manga?${search}`, 2_500)
+            for (const manga of result.data || []) {
+              const cover = manga.relationships?.find((relation: any) => relation.type === 'cover_art')
+              if (cover) coverByManga.set(manga.id, cover)
+            }
+          } catch {
+            coversAvailable = false
+          }
+        }
+        const latest = ids.map((id) => {
+          const item = normalizeLatestChapter(latestByManga.get(id), includedById, coverByManga)
+          return {
+            ...homeCard(item),
+            chapterId: item.chapterId,
+            chapter: item.chapter,
+            chapterTitle: item.chapterTitle,
+            publishedAt: item.publishedAt,
+            language: item.language,
+            recentChapters: recentByManga.get(id) ?? [],
+          }
+        })
+        return { latest, coversAvailable }
+      }
+
       const mangaIds = Array.from(new Set((response.data || [])
         .map((chapter: any) => chapter.relationships?.find((relation: any) => relation.type === 'manga')?.id)
         .filter(Boolean))) as string[]
@@ -439,27 +500,14 @@ export async function GET(request: NextRequest) {
           }
         }
       }
-      const latestByManga = new Map<string, any>()
-      // Đợt 6B: mỗi truyện giữ tối đa 3 chương mới (khác số chương) để ô truyện hiện 3 dòng như NetTruyen.
-      const recentByManga = new Map<string, Array<{ id: string; chapter: string; publishedAt: string | null; language: string | null }>>()
-      for (const chapter of response.data || []) {
-        const mangaId = chapter.relationships?.find((relation: any) => relation.type === 'manga')?.id
-        if (!mangaId) continue
-        if (!latestByManga.has(mangaId)) latestByManga.set(mangaId, chapter)
-        const list = recentByManga.get(mangaId) ?? []
-        const number = chapter.attributes?.chapter || 'Oneshot'
-        if (list.length < 3 && !list.some((item) => item.chapter === number)) {
-          list.push({ id: chapter.id, chapter: number, publishedAt: chapter.attributes?.publishAt || null, language: chapter.attributes?.translatedLanguage || null })
-        }
-        recentByManga.set(mangaId, list)
-      }
-      return Array.from(latestByManga.values())
+      const latest = Array.from(latestByManga.values())
         .map((chapter: any) => normalizeLatestChapter(chapter, includedById, coverByManga))
         .filter((item: any) => item.id)
         .map((item: ReturnType<typeof normalizeLatestChapter>) => ({ ...item, recentChapters: recentByManga.get(item.id) ?? [] }))
         .slice(0, 18)
+      return { latest, coversAvailable: true }
     }
-    const fetchPopularNewTitles = async () => {
+    const fetchPopularNewTitles = async (): Promise<NormalizedManga[]> => {
       const createdAtSince = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 19)
       const search = new URLSearchParams({
         limit: '10',
@@ -469,15 +517,48 @@ export async function GET(request: NextRequest) {
         hasAvailableChapters: 'true',
         'includes[]': 'cover_art',
       })
-      search.append('includes[]', 'author')
-      const response = await fetchJsonWithRetry(`${API}/manga?${search}`)
+      if (action !== 'home-primary') search.append('includes[]', 'author')
+      const response = action === 'home-primary'
+        ? await fetchJson(`${API}/manga?${search}`, 2_500)
+        : await fetchJsonWithRetry(`${API}/manga?${search}`)
       const includedById = new Map<string, any>((response.included || []).map((item: any) => [item.id, item] as [string, any]))
       return (response.data || []).map((item: any) => normalizeManga(item, includedById, 512))
     }
+    if (action === 'home-primary') {
+      const [popularNew, updates] = await Promise.all([
+        fetchPopularNewTitles().then((items) => items.map(homeCard)).catch(() => null),
+        fetchLatestUpdates(),
+      ])
+      const complete = popularNew !== null && updates.coversAvailable
+      return NextResponse.json({ popularNew, latest: updates.latest, complete }, {
+        headers: complete ? publicCacheHeaders(300) : { 'Cache-Control': 'no-store' },
+      })
+    }
     // Đợt 6B: cột Top trên trang chủ (10 truyện mỗi bảng, kèm lượt theo dõi).
-    const fetchTop = async (category: 'top-week' | 'top-month' | 'all') => {
+    const fetchTop = async (category: 'top-week' | 'top-month' | 'all'): Promise<NormalizedManga[]> => {
       const result = await fetchPagedList('followedCount', 0, 10, false, [], category === 'all' ? [] : rankingFilter(category))
       return result.manga
+    }
+    const topWithStats = async (week: NormalizedManga[], month: NormalizedManga[], all: NormalizedManga[]) => {
+      const ids = [...new Set([...week, ...month, ...all].map((item) => item.id as string))]
+      const stats = await fetchStatistics(ids)
+      const withStats = (list: typeof week) => list.map((item) => ({ ...item, follows: stats.get(item.id)?.follows ?? null, rating: stats.get(item.id)?.rating ?? null }))
+      return { week: withStats(week), month: withStats(month), all: withStats(all) }
+    }
+    if (action === 'home-extra') {
+      const [recommended, recentlyAdded, week, month, all] = await Promise.all([
+        fetchList('followedCount', 15, undefined, true),
+        fetchList('createdAt', 8),
+        fetchTop('top-week').catch(() => []),
+        fetchTop('top-month').catch(() => []),
+        fetchTop('all').catch(() => []),
+      ])
+      const top = await topWithStats(week, month, all)
+      return NextResponse.json({
+        recommended: recommended.map(homeCard),
+        recentlyAdded: recentlyAdded.map(homeCard),
+        top: { week: top.week.map(homeCard), month: top.month.map(homeCard), all: top.all.map(homeCard) },
+      }, { headers: publicCacheHeaders(300) })
     }
     const [popularNew, recommended, latest, recentlyAdded, recentlyUpdated, topWeek, topMonth, topAll] = await Promise.all([
       fetchPopularNewTitles(),
@@ -489,13 +570,10 @@ export async function GET(request: NextRequest) {
       fetchTop('top-month').catch(() => []),
       fetchTop('all').catch(() => []),
     ])
-    const topIds = Array.from(new Set([...topWeek, ...topMonth, ...topAll].map((item: { id: string }) => item.id)))
-    const stats = await fetchStatistics(topIds)
-    const withStats = (list: Array<ReturnType<typeof normalizeManga>>) => list.map((item) => ({ ...item, follows: stats.get(item.id)?.follows ?? null, rating: stats.get(item.id)?.rating ?? null }))
     return NextResponse.json({
       manga: recommended,
-      sections: { popularNew, recommended, latest, recentlyAdded, selfPublished: [], recentlyUpdated },
-      top: { week: withStats(topWeek), month: withStats(topMonth), all: withStats(topAll) },
+      sections: { popularNew, recommended, latest: latest.latest, recentlyAdded, selfPublished: [], recentlyUpdated },
+      top: await topWithStats(topWeek, topMonth, topAll),
     }, {
       headers: publicCacheHeaders(300),
     })

@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { ArrowRight, Bookmark, BookmarkCheck, Sparkles } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import ReadoraHeader from './ReadoraHeaderWithSources'
 import ContinueReading from './ContinueReading'
 import { setFollow, useLibrary } from '@/lib/library'
@@ -12,15 +12,50 @@ import { encodeSeeds, seedWeight, type Seed } from '@/lib/recommend'
 
 export type RecentChapter = { id: string; chapter: string; publishedAt: string | null; language: string | null }
 export type MangaCard = { id: string; chapterId?: string; title: string; description: string; cover: string | null; tags: string[]; year: number | null; status?: string | null; chapter?: string; chapterTitle?: string; group?: string; publishedAt?: string | null; author?: string; language?: string | null; recentChapters?: RecentChapter[]; follows?: number | null; rating?: number | null; reason?: string | null }
-type Sections = { popularNew: MangaCard[]; recommended: MangaCard[]; latest: MangaCard[]; recentlyAdded: MangaCard[]; selfPublished: MangaCard[]; recentlyUpdated: MangaCard[] }
 type TopLists = { week: MangaCard[]; month: MangaCard[]; all: MangaCard[] }
+type HomePrimary = { popularNew: MangaCard[]; latest: MangaCard[] }
+type HomeExtra = { recommended: MangaCard[]; recentlyAdded: MangaCard[]; top: TopLists }
 
-const emptySections: Sections = { popularNew: [], recommended: [], latest: [], recentlyAdded: [], selfPublished: [], recentlyUpdated: [] }
 const emptyTop: TopLists = { week: [], month: [], all: [] }
 
-export function Cover({ item, className = '', priority = false }: { item: MangaCard; className?: string; priority?: boolean }) {
-  // width/height (tỉ lệ bìa 3:4) giúp trình duyệt giữ chỗ trước khi ảnh về, tránh nhảy bố cục.
-  return item.cover ? <img src={item.cover} alt={item.title} width={256} height={341} loading={priority ? 'eager' : 'lazy'} fetchPriority={priority ? 'high' : 'auto'} decoding="async" className={`h-full w-full object-cover ${className}`} /> : <div className={`flex h-full items-center justify-center bg-line text-xs text-ink-soft ${className}`}>Chưa có ảnh bìa</div>
+// Dùng chung một observer cho các bìa; ngưỡng theo chiều ngang là 0 để tránh tải trước cả dải cuộn.
+const coverCallbacks = new WeakMap<Element, () => void>()
+let coverObserver: IntersectionObserver | undefined
+function observeCover(node: HTMLElement, show: () => void) {
+  if (!('IntersectionObserver' in window)) {
+    show()
+    return
+  }
+  coverObserver ??= new IntersectionObserver((entries, observer) => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue
+      coverCallbacks.get(entry.target)?.()
+      coverCallbacks.delete(entry.target)
+      observer.unobserve(entry.target)
+    }
+  }, { rootMargin: '80px 0px' })
+  const observer = coverObserver
+  coverCallbacks.set(node, show)
+  observer.observe(node)
+  return () => {
+    observer.unobserve(node)
+    coverCallbacks.delete(node)
+  }
+}
+
+export function Cover({ item, className = '', priority = false, home = false }: { item: MangaCard; className?: string; priority?: boolean; home?: boolean }) {
+  const [near, setNear] = useState(false)
+  const watch = useCallback((node: HTMLSpanElement | null) => {
+    if (node) return observeCover(node, () => setNear(true))
+  }, [])
+  if (!item.cover) return <span className={`flex h-full items-center justify-center bg-line text-xs text-ink-soft ${className}`}>Chưa có ảnh bìa</span>
+  if (home && !priority && !near) return <span ref={watch} className="block h-full w-full" aria-hidden="true" />
+
+  // 256 px đủ cho thẻ trang chủ. Giữ lại URL gốc trong Tủ truyện và trang chi tiết.
+  const src = home && item.cover.startsWith('/api/image-proxy?url=https%3A%2F%2Fuploads.mangadex.org%2Fcovers%2F')
+    ? item.cover.replace(/\.512\.jpg$/, '.256.jpg')
+    : item.cover
+  return <img src={src} alt={item.title} width={256} height={341} loading={home || priority ? 'eager' : 'lazy'} fetchPriority={priority ? 'high' : 'auto'} decoding="async" className={`h-full w-full object-cover ${className}`} />
 }
 
 // Link mở thẳng trình đọc ở chương đó (cùng dạng link "đọc tiếp" của Tủ truyện).
@@ -44,23 +79,23 @@ function FollowButton({ item }: { item: MangaCard }) {
 }
 
 // Thẻ truyện kiểu web truyện Việt: nhãn trên ảnh bìa, nút theo dõi, tên căn giữa, chương bên dưới.
-export function MangaTile({ item, badge, priority = false, showChapter = false }: { item: MangaCard; badge?: string; priority?: boolean; showChapter?: boolean }) {
+export function MangaTile({ item, badge, priority = false, showChapter = false, home = false }: { item: MangaCard; badge?: string; priority?: boolean; showChapter?: boolean; home?: boolean }) {
   const isVietnamese = item.language === 'vi'
   return (
     <div className="group min-w-0">
       <div className="relative">
-        <Link href={`/manga/${item.id}`} className="block aspect-[3/4] overflow-hidden rounded-lg bg-line">
-          <Cover item={item} priority={priority} className="transition duration-300 group-hover:scale-105" />
+        <Link href={`/manga/${item.id}`} aria-label={item.title} prefetch={home ? false : undefined} className="block aspect-[3/4] overflow-hidden rounded-lg bg-line">
+          <Cover item={item} priority={priority} home={home} className="transition duration-300 group-hover:scale-105" />
         </Link>
         {badge && <span className="pointer-events-none absolute left-1.5 top-1.5 rounded-md bg-[#1f2330]/90 px-1.5 py-0.5 text-[11px] font-semibold text-white">{badge}</span>}
         {showChapter && item.language && <span className={`pointer-events-none absolute bottom-1.5 left-1.5 max-w-[calc(100%-12px)] truncate rounded-md px-1.5 py-0.5 text-[11px] font-bold text-white ${isVietnamese ? 'bg-[#0f7a6c]' : 'bg-[#1f2330]/90'}`}>{languageName(item.language)}</span>}
         <FollowButton item={item} />
       </div>
-      <Link href={`/manga/${item.id}`} className="mt-2 block truncate text-center text-sm font-bold text-ink hover:text-accent-fg">{item.title}</Link>
+      <Link href={`/manga/${item.id}`} prefetch={home ? false : undefined} className="mt-2 block truncate text-center text-sm font-bold text-ink hover:text-accent-fg">{item.title}</Link>
       {showChapter && item.recentChapters && item.recentChapters.length > 1
-        ? <ChapterLines item={item} />
+        ? <ChapterLines item={item} home={home} />
         : showChapter
-          ? <Link href={chapterReaderHref(item)} className="mt-0.5 block truncate text-center text-[13px] text-ink-soft hover:text-accent-fg">Chương {item.chapter || '—'}</Link>
+          ? <Link href={chapterReaderHref(item)} prefetch={home ? false : undefined} className="mt-0.5 block truncate text-center text-[13px] text-ink-soft hover:text-accent-fg">Chương {item.chapter || '—'}</Link>
           : item.reason
             ? <p className="mt-0.5 truncate text-center text-[12.5px] text-accent-fg" title={item.reason}>{item.reason}</p>
             : <p className="mt-0.5 truncate text-center text-[13px] text-ink-soft">{statusName(item.status)}{item.year ? ` · ${item.year}` : ''}</p>}
@@ -69,12 +104,12 @@ export function MangaTile({ item, badge, priority = false, showChapter = false }
 }
 
 // Đợt 6B: 3 chương mới nhất dưới ô truyện (giống NetTruyen): số chương bên trái, thời gian bên phải.
-function ChapterLines({ item }: { item: MangaCard }) {
+function ChapterLines({ item, home }: { item: MangaCard; home: boolean }) {
   return (
     <ul className="mt-1 space-y-0.5">
       {(item.recentChapters ?? []).map((chapter) => (
         <li key={chapter.id} className="flex items-baseline justify-between gap-2 text-[12.5px]">
-          <Link href={chapterReaderHref({ ...item, chapterId: chapter.id, chapter: chapter.chapter, chapterTitle: '' })} className="truncate text-ink-soft hover:text-accent-fg">Chương {chapter.chapter}</Link>
+          <Link href={chapterReaderHref({ ...item, chapterId: chapter.id, chapter: chapter.chapter, chapterTitle: '' })} prefetch={home ? false : undefined} className="truncate text-ink-soft hover:text-accent-fg">Chương {chapter.chapter}</Link>
           <span className="shrink-0 text-[11.5px] italic text-muted-2">{timeAgo(chapter.publishedAt)}</span>
         </li>
       ))}
@@ -96,7 +131,7 @@ const TOP_TABS = [
 ] as const
 
 // Đợt 6B: cột bảng xếp hạng kiểu "Top Tháng / Tuần / Ngày" của NetTruyen.
-function TopRanking({ top }: { top: TopLists }) {
+function TopRanking({ top, loading }: { top: TopLists; loading: boolean }) {
   const [tab, setTab] = useState<(typeof TOP_TABS)[number]['id']>('week')
   const current = TOP_TABS.find((item) => item.id === tab) ?? TOP_TABS[0]
   const list = top[tab]
@@ -108,12 +143,12 @@ function TopRanking({ top }: { top: TopLists }) {
       </div>
       <p className="px-4 pt-3 text-[11.5px] leading-snug text-muted-2">{current.note}</p>
       <ol className="p-2">
-        {list.length === 0 && <li className="px-2 py-6 text-center text-sm text-muted">Chưa có dữ liệu.</li>}
+        {list.length === 0 && <li className="px-2 py-6 text-center text-sm text-muted">{loading ? 'Đang tải…' : 'Chưa có dữ liệu.'}</li>}
         {list.map((item, index) => (
           <li key={item.id}>
-            <Link href={`/manga/${item.id}`} className="flex items-center gap-3 rounded-lg px-2 py-2 hover:bg-surface-2">
+            <Link href={`/manga/${item.id}`} prefetch={false} className="flex items-center gap-3 rounded-lg px-2 py-2 hover:bg-surface-2">
               <span className={`w-7 shrink-0 text-center text-lg font-black tabular-nums ${index === 0 ? 'text-[#e0a100]' : index === 1 ? 'text-[#8a94a6]' : index === 2 ? 'text-[#c0703a]' : 'text-muted-2'}`}>{String(index + 1).padStart(2, '0')}</span>
-              <span className="h-14 w-10 shrink-0 overflow-hidden rounded bg-chip"><Cover item={item} /></span>
+              <span className="h-14 w-10 shrink-0 overflow-hidden rounded bg-chip"><Cover item={item} home /></span>
               <span className="min-w-0 flex-1">
                 <span className="line-clamp-2 text-sm font-semibold text-ink">{item.title}</span>
                 {typeof item.follows === 'number' && <span className="mt-0.5 block text-xs text-muted">{formatFollows(item.follows)} theo dõi{typeof item.rating === 'number' ? ` · ★ ${item.rating.toLocaleString('vi-VN')}` : ''}</span>}
@@ -136,8 +171,8 @@ function NewlyAdded({ items }: { items: MangaCard[] }) {
       <ul className="p-2">
         {items.map((item) => (
           <li key={item.id}>
-            <Link href={`/manga/${item.id}`} className="flex items-center gap-3 rounded-lg px-2 py-2 hover:bg-surface-2">
-              <span className="h-14 w-10 shrink-0 overflow-hidden rounded bg-chip"><Cover item={item} /></span>
+            <Link href={`/manga/${item.id}`} prefetch={false} className="flex items-center gap-3 rounded-lg px-2 py-2 hover:bg-surface-2">
+              <span className="h-14 w-10 shrink-0 overflow-hidden rounded bg-chip"><Cover item={item} home /></span>
               <span className="min-w-0 flex-1">
                 <span className="line-clamp-2 text-sm font-semibold text-ink">{item.title}</span>
                 <span className="mt-0.5 block truncate text-xs text-muted">{item.tags.slice(0, 2).join(' · ') || statusName(item.status)}</span>
@@ -231,18 +266,22 @@ export function MangaDexHomeShell() {
   )
 }
 
-// Đợt 9A: nhớ dữ liệu trang chủ lần trước (localStorage, 30 phút) để lần mở sau vẽ ngay, rồi làm mới ngầm.
-const HOME_CACHE_KEY = 'readora-home-cache-v1'
-const HOME_CACHE_MS = 30 * 60 * 1000
-type HomeCache = { at: number; sections: Sections; top: TopLists }
+// Hiện dữ liệu lần mở trước trong lúc làm mới, kể cả khi MangaDex đang phản hồi chậm.
+const HOME_CACHE_KEY = 'readora-home-cache-v2'
+const HOME_CACHE_MS = 24 * 60 * 60 * 1000
+type HomeCache = { at: number; primary: HomePrimary; extra?: HomeExtra }
 const readHomeCache = (): HomeCache | null => {
   try {
     const value = JSON.parse(localStorage.getItem(HOME_CACHE_KEY) || 'null') as HomeCache | null
-    return value && Date.now() - value.at < HOME_CACHE_MS && value.sections?.latest ? value : null
+    if (value && Date.now() - value.at < HOME_CACHE_MS && value.primary?.latest.length) return value
+    const legacy = JSON.parse(localStorage.getItem('readora-home-cache-v1') || 'null') as { at: number; sections: HomePrimary & Omit<HomeExtra, 'top'>; top: TopLists } | null
+    if (!legacy?.sections.latest.length || Date.now() - legacy.at >= HOME_CACHE_MS) return null
+    const { popularNew, latest, recommended, recentlyAdded } = legacy.sections
+    return { at: legacy.at, primary: { popularNew, latest }, extra: { recommended, recentlyAdded, top: legacy.top } }
   } catch { return null }
 }
-const writeHomeCache = (sections: Sections, top: TopLists) => {
-  try { localStorage.setItem(HOME_CACHE_KEY, JSON.stringify({ at: Date.now(), sections, top })) } catch { /* đầy bộ nhớ: bỏ qua */ }
+const writeHomeCache = (value: HomeCache) => {
+  try { localStorage.setItem(HOME_CACHE_KEY, JSON.stringify(value)) } catch { /* đầy bộ nhớ: bỏ qua */ }
 }
 
 // Đợt 6B: trang chủ chia 2 cột từ màn hình rộng (≥1280 px): lưới truyện bên trái, bảng xếp hạng bên phải.
@@ -251,63 +290,96 @@ const GRID = 'grid grid-cols-2 gap-x-3.5 gap-y-5 sm:grid-cols-3 md:grid-cols-5 [
 const HOME_GRID_COUNT = 15
 
 export default function MangaDexHome() {
-  const [sections, setSections] = useState<Sections>(emptySections)
-  const [top, setTop] = useState<TopLists>(emptyTop)
+  const [primary, setPrimary] = useState<HomePrimary | null>(null)
+  const [extra, setExtra] = useState<HomeExtra | undefined>()
+  const [extraLoading, setExtraLoading] = useState(true)
   const [recentChapters, setRecentChapters] = useState<Record<string, RecentChapter[]>>({})
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const loadedOnce = useRef(false)
+  const [retry, setRetry] = useState(0)
   const seeds = useRecommendSeeds()
   const [recommendation, setRecommendation] = useState<Recommendation | null>(null)
+  const [showRecommendations, setShowRecommendations] = useState(false)
+  const watchRecommendations = useCallback((node: HTMLElement | null) => {
+    if (node) return observeCover(node, () => setShowRecommendations(true))
+  }, [])
 
   useEffect(() => {
-    if (loading) return
-    let cancelled = false
+    if (!showRecommendations) return
+    const controller = new AbortController()
     const params = new URLSearchParams({ action: 'recommend', limit: String(HOME_GRID_COUNT) })
     if (seeds) params.set('seeds', seeds)
-    fetch(`/api/mangadex?${params}`)
+    fetch(`/api/mangadex?${params}`, { signal: controller.signal, priority: 'low' })
       .then((response) => (response.ok ? response.json() : null))
       .then((value) => {
-        if (!cancelled && value?.manga?.length) setRecommendation({ key: seeds, mode: value.mode, taste: value.taste ?? [], manga: value.manga })
+        if (!controller.signal.aborted && value?.manga?.length) setRecommendation({ key: seeds, mode: value.mode, taste: value.taste ?? [], manga: value.manga })
       })
       .catch(() => undefined)
-    return () => { cancelled = true }
-  }, [loading, seeds])
-
-  const load = async () => {
-    const cached = readHomeCache()
-    if (cached) { setSections(cached.sections); setTop(cached.top || emptyTop); setLoading(false) } else setLoading(true)
-    setError('')
-    try {
-      // Không ép no-store: API đã đặt cache ngắn (vài phút) để trang chủ mở nhanh.
-      const response = await fetch('/api/mangadex?action=home')
-      const data = await response.json()
-      if (!response.ok) throw new Error(data.error || 'Không lấy được dữ liệu MangaDex')
-      const nextSections: Sections = data.sections || { ...emptySections, recommended: data.manga || [] }
-      setSections(nextSections)
-      setTop(data.top || emptyTop)
-      writeHomeCache(nextSections, data.top || emptyTop)
-      // Lấy 3 chương mới của từng truyện sau khi trang đã hiện (không chặn trang chủ).
-      const ids = nextSections.latest.slice(0, HOME_GRID_COUNT).map((item) => item.id).filter(Boolean)
-      if (ids.length > 0) {
-        void fetch(`/api/mangadex?action=recent-chapters&ids=${ids.join(',')}`)
-          .then((result) => (result.ok ? result.json() : null))
-          .then((value) => { if (value?.chapters) setRecentChapters(value.chapters) })
-          .catch(() => undefined)
-      }
-    } catch (reason) {
-      // Đang hiện dữ liệu đã nhớ thì không báo lỗi làm mới ngầm.
-      if (!cached) setError(reason instanceof Error ? reason.message : 'Không lấy được dữ liệu MangaDex')
-    } finally {
-      setLoading(false)
-    }
-  }
+    return () => controller.abort()
+  }, [showRecommendations, seeds])
 
   useEffect(() => {
-    if (loadedOnce.current) return
-    loadedOnce.current = true
+    const controller = new AbortController()
+    const { signal } = controller
+    const load = async () => {
+      const cached = readHomeCache()
+      if (cached) {
+        setPrimary(cached.primary)
+        setExtra(cached.extra)
+      }
+      setLoading(!cached)
+      setError('')
+      setExtraLoading(true)
+      let snapshot = cached
+      let nextPrimary = cached?.primary
+      try {
+        const response = await fetch('/api/mangadex?action=home-primary', { signal })
+        if (!response.ok) throw new Error('Không lấy được dữ liệu MangaDex')
+        const data: { popularNew: MangaCard[] | null; latest: MangaCard[]; complete: boolean } = await response.json()
+        if (signal.aborted) return
+        const oldCovers = new Map(cached?.primary.latest.map((item) => [item.id, item.cover]))
+        nextPrimary = {
+          popularNew: data.popularNew ?? cached?.primary.popularNew ?? [],
+          latest: data.latest.map((item) => ({ ...item, cover: item.cover ?? oldCovers.get(item.id) ?? null })),
+        }
+        setPrimary(nextPrimary)
+        if (data.complete && nextPrimary.latest.length) {
+          snapshot = { at: Date.now(), primary: nextPrimary, extra: cached?.extra }
+          writeHomeCache(snapshot)
+        }
+      } catch {
+        if (!signal.aborted && !cached) setError('Không lấy được danh sách truyện từ MangaDex.')
+      } finally {
+        if (!signal.aborted) setLoading(false)
+      }
+      if (signal.aborted || !nextPrimary) return
+      const ids = nextPrimary.latest.slice(0, HOME_GRID_COUNT).filter((item) => (item.recentChapters?.length ?? 0) < 3).map((item) => item.id)
+      if (ids.length) {
+        void fetch(`/api/mangadex?action=recent-chapters&ids=${ids.join(',')}`, { signal, priority: 'low' })
+          .then((response) => response.ok ? response.json() : null)
+          .then((value) => {
+            if (signal.aborted || !value?.chapters) return
+            const chapters = { ...value.chapters } as Record<string, RecentChapter[]>
+            for (const item of nextPrimary.latest) {
+              if ((chapters[item.id]?.length ?? 0) <= (item.recentChapters?.length ?? 0)) delete chapters[item.id]
+            }
+            setRecentChapters(chapters)
+          })
+          .catch(() => undefined)
+      }
+      try {
+        const response = await fetch('/api/mangadex?action=home-extra', { signal, priority: 'low' })
+        if (!response.ok) return
+        const data: HomeExtra = await response.json()
+        if (signal.aborted) return
+        setExtra(data)
+        if (snapshot) writeHomeCache({ ...snapshot, extra: data })
+      } catch { /* tiếp tục hiện phần chính và dữ liệu đã nhớ */ }
+      finally { if (!signal.aborted) setExtraLoading(false) }
+    }
     void load()
-  }, [])
+    return () => controller.abort()
+  }, [retry])
 
   return (
     <main className="mangadex-home min-h-screen bg-page text-ink">
@@ -320,12 +392,12 @@ export default function MangaDexHome() {
         {/* Đợt 5B: truyện đang đọc dở trên máy này (không có thì không hiện). */}
         <ContinueReading />
 
-        {error && <div className="mt-6 rounded-lg border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/40 p-4 text-sm text-red-800 dark:text-red-200">{error} <button type="button" onClick={() => void load()} className="ml-2 font-semibold underline">Thử lại</button></div>}
-        {loading ? <div className="mt-6"><HomeSkeleton /></div> : <>
-          {sections.popularNew.length > 0 && <section className="mt-6">
+        {error && <div className="mt-6 rounded-lg border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/40 p-4 text-sm text-red-800 dark:text-red-200">{error} <button type="button" onClick={() => setRetry((value) => value + 1)} className="ml-2 font-semibold underline">Thử lại</button></div>}
+        {loading ? <div className="mt-6"><HomeSkeleton /></div> : primary && <>
+          {primary.popularNew.length > 0 && <section className="mt-6">
             <SectionTitle>Truyện mới nổi bật</SectionTitle>
             <div className="-mx-4 flex snap-x scroll-px-4 gap-3.5 overflow-x-auto px-4 pb-2 sm:-mx-8 sm:scroll-px-8 sm:px-8">
-              {sections.popularNew.map((item, index) => <div key={item.id} className="w-[140px] shrink-0 snap-start sm:w-[170px]"><MangaTile item={item} badge="Mới nổi bật" priority={index < 4} /></div>)}
+              {primary.popularNew.map((item, index) => <div key={item.id} className="w-[140px] shrink-0 snap-start sm:w-[170px]"><MangaTile item={item} badge="Mới nổi bật" priority={index === 0} home /></div>)}
             </div>
           </section>}
 
@@ -333,14 +405,14 @@ export default function MangaDexHome() {
             <div className="min-w-0">
               <section>
                 <SectionTitle href="/titles/latest">Chương mới cập nhật</SectionTitle>
-                <div className={GRID}>{sections.latest.slice(0, HOME_GRID_COUNT).map((item, index) => <MangaTile key={`${item.chapterId || item.id}-${index}`} item={{ ...item, recentChapters: recentChapters[item.id] ?? item.recentChapters }} badge={timeAgo(item.publishedAt) || undefined} showChapter />)}</div>
+                <div className={GRID}>{primary.latest.slice(0, HOME_GRID_COUNT).map((item, index) => <MangaTile key={`${item.chapterId || item.id}-${index}`} item={{ ...item, recentChapters: recentChapters[item.id] ?? item.recentChapters }} badge={timeAgo(item.publishedAt) || undefined} showChapter home />)}</div>
                 <MoreButton href="/titles/latest">Xem thêm truyện mới cập nhật</MoreButton>
               </section>
 
               {/* Dưới 1280 px: bảng xếp hạng nằm giữa hai lưới truyện. */}
-              <div className="mt-10 xl:hidden"><TopRanking top={top} /></div>
+              <div className="mt-10 xl:hidden"><TopRanking top={extra?.top ?? emptyTop} loading={extraLoading} /></div>
 
-              <section className="mt-10">
+              <section className="mt-10" ref={watchRecommendations}>
                 <SectionTitle href="/titles/recommended">{recommendation?.mode === 'personal' ? 'Đề xuất cho bạn' : recommendation ? 'Đang thịnh hành' : 'Đề xuất cho bạn'}</SectionTitle>
                 <p className="-mt-1 mb-4 flex items-start gap-1.5 text-sm text-muted">
                   <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-accent-fg" />
@@ -348,13 +420,13 @@ export default function MangaDexHome() {
                     ? <span>Chọn theo gu của bạn{recommendation.taste.length ? <>: <b className="font-semibold text-ink-2">{recommendation.taste.join(' · ')}</b></> : ''}. Tính từ truyện bạn theo dõi và đã đọc trên máy này, bỏ truyện bạn đã có.</span>
                     : <span>Theo dõi nhiều nhất trong các truyện có chương mới 30 ngày qua. Đọc hoặc theo dõi vài truyện để nhận đề xuất theo gu.</span>}
                 </p>
-                <div className={GRID}>{(recommendation?.manga ?? sections.recommended).slice(0, HOME_GRID_COUNT).map((item) => <MangaTile key={item.id} item={item} />)}</div>
+                <div className={GRID}>{(recommendation?.manga ?? extra?.recommended ?? []).slice(0, HOME_GRID_COUNT).map((item) => <MangaTile key={item.id} item={item} home />)}</div>
                 <MoreButton href="/titles/recommended">Xem thêm truyện nhiều người theo dõi</MoreButton>
               </section>
             </div>
             <aside className="hidden space-y-6 xl:block">
-              <TopRanking top={top} />
-              <NewlyAdded items={sections.recentlyAdded.slice(0, 8)} />
+              <TopRanking top={extra?.top ?? emptyTop} loading={extraLoading} />
+              <NewlyAdded items={extra?.recentlyAdded ?? []} />
               <FeaturedGenres />
             </aside>
           </div>
