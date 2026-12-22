@@ -193,8 +193,41 @@ type Recommendation = { key: string; mode: 'personal' | 'trending'; taste: strin
 export function SectionTitle({ children, href }: { children: ReactNode; href?: string }) {
   return (
     <div className="mb-3 flex items-baseline justify-between gap-3">
-      <h2 className="text-xl font-extrabold text-ink sm:text-2xl">{children}</h2>
+      <h2 className="text-xl font-bold text-ink sm:text-2xl">{children}</h2>
       {href && <Link href={href} className="flex shrink-0 items-center gap-1 text-sm font-semibold text-accent-fg hover:text-accent-strong-fg">Xem tất cả <ArrowRight className="h-4 w-4" /></Link>}
+    </div>
+  )
+}
+
+function PopularNewHero({ items }: { items: MangaCard[] }) {
+  const [activeIndex, setActiveIndex] = useState(0)
+  const active = items[activeIndex] ?? items[0]
+
+  useEffect(() => {
+    if (items.length < 2) return
+    const timer = window.setInterval(() => setActiveIndex((index) => (index + 1) % items.length), 7000)
+    return () => window.clearInterval(timer)
+  }, [items.length])
+
+  if (!active) return null
+  return (
+    <div className="popular-new-hero overflow-hidden rounded-2xl border border-line bg-chip text-ink shadow-sm">
+      <div className="relative min-h-[320px] overflow-hidden sm:min-h-[340px]">
+        {active.cover && <img src={active.cover} alt="" aria-hidden className="absolute inset-0 h-full w-full scale-110 object-cover opacity-10 blur-2xl" />}
+        <div className="absolute inset-0 bg-gradient-to-r from-chip via-chip/90 to-chip/65" />
+        <div className="relative grid min-h-[320px] items-center gap-5 p-5 sm:min-h-[340px] sm:grid-cols-[180px_minmax(0,1fr)] sm:gap-7 sm:p-6">
+          <Link href={`/manga/${active.id}`} className="mx-auto block h-[220px] w-[155px] overflow-hidden rounded-xl border border-line shadow-md sm:h-[270px] sm:w-[190px]"><Cover item={active} priority /></Link>
+          <div className="min-w-0">
+            <p className="text-xs font-semibold uppercase tracking-[0.28em] text-accent-fg">Truyện mới nổi bật</p>
+            <Link href={`/manga/${active.id}`} className="mt-3 block line-clamp-2 text-2xl font-bold leading-tight hover:text-accent-fg sm:text-4xl">{active.title}</Link>
+            <div className="mt-3 flex max-h-14 flex-wrap gap-2 overflow-hidden">{active.tags.slice(0, 5).map((tag) => <span key={tag} className="rounded-md bg-chip px-2.5 py-1 text-xs font-semibold text-ink-2">{tag}</span>)}</div>
+            <p className="mt-4 line-clamp-3 max-w-2xl text-sm leading-6 text-ink-soft sm:text-base">{active.description || 'Khám phá những bộ truyện mới đang được quan tâm trên MangaDex.'}</p>
+            <p className="mt-4 text-sm italic text-muted">{active.author || 'MangaDex'}{active.year ? ` · ${active.year}` : ''}</p>
+          </div>
+        </div>
+        <div className="absolute bottom-4 right-5 flex items-center gap-2 sm:right-8">{items.slice(0, 8).map((item, index) => <button key={item.id} type="button" aria-label={`Xem truyện nổi bật ${index + 1}`} aria-current={index === activeIndex} onClick={() => setActiveIndex(index)} className={`h-2 rounded-full transition-all ${index === activeIndex ? 'w-8 bg-white' : 'w-2 bg-white/40 hover:bg-white/70'}`} />)}</div>
+      </div>
+      <div className="flex gap-3 overflow-x-auto border-t border-line bg-surface p-3 [scrollbar-width:thin]">{items.slice(0, 8).map((item, index) => <button key={item.id} type="button" onClick={() => setActiveIndex(index)} className={`flex w-20 shrink-0 flex-col gap-1 text-left ${index === activeIndex ? 'opacity-100' : 'opacity-55 hover:opacity-90'}`}><span className="aspect-[3/4] overflow-hidden rounded-md"><Cover item={item} /></span><span className="truncate text-[11px] font-semibold text-ink">{item.title}</span></button>)}</div>
     </div>
   )
 }
@@ -322,7 +355,8 @@ export default function MangaDexHome() {
 
         {error && <div className="mt-6 rounded-lg border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/40 p-4 text-sm text-red-800 dark:text-red-200">{error} <button type="button" onClick={() => void load()} className="ml-2 font-semibold underline">Thử lại</button></div>}
         {loading ? <div className="mt-6"><HomeSkeleton /></div> : <>
-          {sections.popularNew.length > 0 && <section className="mt-6">
+          {sections.popularNew.length > 0 && <section className="popular-new-section mt-6">
+            <PopularNewHero items={sections.popularNew} />
             <SectionTitle>Truyện mới nổi bật</SectionTitle>
             <div className="-mx-4 flex snap-x scroll-px-4 gap-3.5 overflow-x-auto px-4 pb-2 sm:-mx-8 sm:scroll-px-8 sm:px-8">
               {sections.popularNew.map((item, index) => <div key={item.id} className="w-[140px] shrink-0 snap-start sm:w-[170px]"><MangaTile item={item} badge="Mới nổi bật" priority={index < 4} /></div>)}

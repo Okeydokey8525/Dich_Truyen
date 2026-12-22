@@ -40,7 +40,7 @@ export default function ContinueReading({ limit = 4 }: { limit?: number }) {
   return (
     <section className="mb-2">
       <div className="mb-3 flex items-center justify-between">
-        <h2 className="text-xl font-extrabold text-ink sm:text-2xl">Đọc tiếp</h2>
+        <h2 className="text-xl font-bold text-ink sm:text-2xl">Đọc tiếp</h2>
         <Link href="/tu-truyen" className="flex items-center gap-1 text-sm font-semibold text-accent-fg hover:text-accent-strong-fg">Tủ truyện <ArrowRight className="h-4 w-4" /></Link>
       </div>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
