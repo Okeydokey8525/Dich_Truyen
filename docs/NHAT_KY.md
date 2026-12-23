@@ -711,3 +711,12 @@ Lương góp ý (ảnh truyện 4 khung trên Vercel sau 8D): chữ dịch nhỏ
 - Next 16 "stream" metadata: trình duyệt và Googlebot nhận `<title>` ở cuối HTML (Google chạy JS nên đọc được); Facebook, Twitter, Bing nhận trong `<head>` (đã kiểm tra bằng User-Agent của từng bot).
 - Bản thử dich-truyen-nu.vercel.app cũng có canonical trỏ về readora.click, nên Google không coi là nội dung trùng.
 - tsc 0 lỗi; lint các file mới 0 lỗi, MangaDexCategoryPage giữ 2 lỗi cũ. Sao lưu: `C:\LeDucLuong\_Luu_Tru_Ngoai\readora-15b-…\` (thư mục `readora-15-…` đầu tiên bị lỗi tên, có GHI_CHU.txt).
+
+## 23/12/2026 – Đợt 16 · Chống phá
+
+- Rà soát nhiều vai (cùng ngày): `/api/page-cache` nhận bản dịch tùy ý từ bất kỳ ai, SET NX 90 ngày nên bản giả không ghi đè được; `translate-text`, `fetch-manga`, `fetch-text` không giới hạn lượt; `ocr-log` ghi mọi thứ vào log. `fetch-manga` chỉ mở 6 tên miền, `image-proxy` có danh sách cho phép (ổn).
+- `lib/abuseGuard.ts`: `signTranslation`/`verifySignedTexts` (HMAC-SHA256 trên mã trang + ngôn ngữ + câu; so sánh sau khi bỏ khoảng trắng và dấu ngoặc vì trình duyệt tách câu 10F và đổi ngoặc kép), `containsLink`, `rateLimit` (Redis INCR theo cửa sổ cố định, khóa `rl:v1:<nhóm>:<sha1 IP>:<cửa sổ>`; không có Redis thì đếm trong bộ nhớ), `tooManyRequests` (429 + Retry-After).
+- Trình duyệt giữ `{ t, s }` từ phản hồi dịch (`prefetchPageTranslations` → `signed`) và gửi kèm khi lưu (`saveCachedPage(..., signed)`).
+- Thử tấn công trên bản thử (`attack16.cjs`, trang giả mã băm toàn số 0): ghi chữ không ký → 422 missing-signatures; chữ ký giả → 422 bad-signature; câu thật + "evil.com" → 422 link; sửa một chữ → 422 unsigned-text; câu thật tách 2 khung + đổi ngoặc → lưu được; trang rỗng 1 IP → need-second-vote; 65 yêu cầu dịch liên tiếp → 59 qua (400 vì body sai) + 6 bị 429; ocr-log → 204. Lần thử để lại 1 khóa cache cho trang giả (không ai đọc, hết hạn sau 90 ngày).
+- Đọc thật trên bản thử (`legit16.cjs`, webtoon chương 0f01d260): 15 trang dịch xong đều `saved: true`, không có 422/429. Ở máy (không Redis): KDT trang 1–4 vẫn 8/2/0/4 ô; giới hạn bộ nhớ bật sau 60 yêu cầu/phút.
+- tsc 0 lỗi; lint các file đổi 0 lỗi mới (useMangaTranslator giữ 3 lỗi cũ). Sao lưu: `C:\LeDucLuong\_Luu_Tru_Ngoai\readora-16-2026-12-23T11-52-55\`.

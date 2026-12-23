@@ -148,6 +148,13 @@ Xem [kế hoạch và tiêu chí đo](KE_HOACH_DOT_10.md).
 - **12D** [x] Tìm bằng tiếng Việt có dấu: dịch từ khóa sang tiếng Anh (Redis 90 ngày), bỏ từ nối, tìm theo bản dịch; kết quả khớp từ gốc chỉ giữ khi tên chứa đủ từ khóa.
 - Kế tiếp: chờ Thành gộp và triển khai readora.click; sau đó gửi sitemap lên Google Search Console.
 
+### Đợt 16 – Chống phá
+- [x] Chữ ký bản dịch: `/api/translate-text` ký từng câu theo trang (HMAC, khóa `READORA_SIGNING_SECRET` hoặc token Redis); `/api/page-cache` chỉ lưu khi mọi ô dịch là một phần của câu có chữ ký, không chứa link; trang rỗng cần 2 IP khác nhau cùng báo.
+- [x] Giới hạn lượt theo IP (Redis, không có thì bộ nhớ): dịch 60/phút, lưu cache 60/phút, lấy chương 30/phút, fetch-text 10/phút, Gemini 100 trang/IP/ngày.
+- [x] `/api/ocr-log` không ghi gì trên web thật.
+- Còn lại: kẻ phá vẫn có thể nhờ máy chủ dịch một câu tự chọn cho một trang rồi lưu (bị giới hạn lượt, không chèn được link). Muốn chặn hẳn cần nút báo cáo + công cụ xóa trang cache.
+- Kế tiếp: Đợt 17 tăng tốc điện thoại (LCP trang chủ 5,5 s, thể loại tiếng Anh ở khung nổi bật, nút nhỏ, cỡ chữ mặc định), ghi công nhóm dịch, kiểm thử tự động.
+
 ### Đợt 15 – SEO
 - [x] Tên miền chính `lib/site.ts` (`NEXT_PUBLIC_SITE_URL`, mặc định https://www.readora.click); robots.txt và sitemap.xml trước đây còn trỏ về readora.ddns.net.
 - [x] Tiêu đề/mô tả tiếng Việt, mẫu "… | Readora", Open Graph mặc định, canonical cho trang chủ (gồm cả trang đọc ?reader=1), thể loại, danh mục, tìm kiếm.
