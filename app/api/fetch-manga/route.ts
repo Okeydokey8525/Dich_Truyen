@@ -1,6 +1,7 @@
 // app/api/fetch-manga/route.ts
 import { NextRequest, NextResponse } from "next/server";
 import { launchBrowser } from "@/lib/launchBrowser";
+import { rateLimit, tooManyRequests } from "@/lib/abuseGuard";
 
 export const maxDuration = 300;
 
@@ -323,7 +324,12 @@ const fetchHitomiGalleryImages = async (readerUrl: string) => {
   return images.filter((image): image is string => Boolean(image));
 };
 
+// Đợt 16: mở chương, tải thêm ảnh, dịch trước chương sau, thử lại: người đọc thật dưới 15 lần/phút.
+const FETCHES_PER_MINUTE = 30;
+
 export async function POST(request: NextRequest) {
+  const limit = await rateLimit(request, "fetch-manga", FETCHES_PER_MINUTE);
+  if (!limit.ok) return tooManyRequests(limit.retryAfter);
   try {
     const body = await request.json() as { url?: string; start?: number; limit?: number };
     const url = body.url;

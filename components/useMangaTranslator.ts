@@ -89,6 +89,8 @@ const prefetchPageTranslations = async (
   const toServerSource = (source?: string) => (source ? (SOURCE_LANGUAGE_MAP[source] ?? "auto") : "auto");
   // Đợt 7B: mã truyện (tham số manga của trình đọc) để máy chủ nhớ tên riêng theo từng bộ.
   const translated = new Map<number, string>();
+  // Đợt 16: câu dịch kèm chữ ký của máy chủ, gửi lại khi lưu cache trang.
+  const signed: Array<{ t: string; s: string }> = [];
   let cacheable = true;
   const groups = new Map<string, number[]>();
   for (const [index, { text, source }] of items.entries()) {
@@ -113,11 +115,14 @@ const prefetchPageTranslations = async (
           }),
         });
         if (!response.ok) { cacheable = false; continue; }
-        const data = (await response.json()) as { cacheable?: boolean; results?: Array<{ text?: string; error?: string }> };
+        const data = (await response.json()) as { cacheable?: boolean; results?: Array<{ text?: string; error?: string; sig?: string }> };
         if (data.cacheable === false) cacheable = false;
         if (data.results?.length !== slice.length) { cacheable = false; continue; }
         data.results.forEach((result, index) => {
-          if (result?.text && !result.error) translated.set(slice[index], result.text.replace(/\s+$/g, ""));
+          if (result?.text && !result.error) {
+            translated.set(slice[index], result.text.replace(/\s+$/g, ""));
+            if (result.sig) signed.push({ t: result.text, s: result.sig });
+          }
           else cacheable = false;
         });
       } catch (error) {
@@ -126,7 +131,7 @@ const prefetchPageTranslations = async (
       }
     }
   }));
-  return { cacheable, lookup: (index: number) => translated.get(index) };
+  return { cacheable, signed, lookup: (index: number) => translated.get(index) };
 };
 
 // onnxruntime-web và @huggingface/transformers rất nặng: chỉ nạp khi thật sự dùng tới
@@ -2152,7 +2157,7 @@ export default function useMangaTranslator() {
 
       console.info('[Readora OCR] complete', chunks);
       try {
-        await fetch('/api/ocr-log', {
+        if (process.env.NODE_ENV !== 'production') await fetch('/api/ocr-log', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -3046,7 +3051,7 @@ export default function useMangaTranslator() {
         const outcome = await translateGGResults(scanSegments, scanImage, image, series);
         // Danh sách rỗng chỉ lưu khi đã nhận diện chắc trang ghi công/quảng cáo.
         if (outcome?.cacheable && outcome.failed === 0 && outcome.overlays.length > 0 && !isCancelled() && isPageCacheable(scanImage.url)) {
-          saveCachedPage(scanImage.url, targetLanguage, { width: sourceWidth, height: sourceHeight }, outcome.overlays, series);
+          saveCachedPage(scanImage.url, targetLanguage, { width: sourceWidth, height: sourceHeight }, outcome.overlays, series, outcome.signed);
         }
       }
       console.info('[GG Lens OCR] scan-only result saved:', scanSegments.length);
@@ -3445,7 +3450,7 @@ export default function useMangaTranslator() {
           performance.now() - started,
         )}ms${failedCount > 0 ? `; bỏ qua ${failedCount} vùng lỗi.` : '.'}`,
       );
-      return { overlays: createdOverlays, failed: failedCount, cacheable: prefetched.cacheable };
+      return { overlays: createdOverlays, failed: failedCount, cacheable: prefetched.cacheable, signed: prefetched.signed };
     } catch (error) {
       console.error('[GG Lens translation] failed:', error);
       setOcrText(`Dịch thất bại: ${error instanceof Error ? error.message : 'lỗi không xác định'}`);

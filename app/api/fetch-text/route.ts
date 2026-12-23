@@ -1,3 +1,4 @@
+import { rateLimit, tooManyRequests } from "@/lib/abuseGuard";
 import { NextRequest, NextResponse } from "next/server";
 import { launchBrowser } from "@/lib/launchBrowser";
 
@@ -8,7 +9,12 @@ const supportedDomains = ["faloo.com", "qidian.com", "alicesw.com"];
 const isHostOf = (hostname: string, domain: string) =>
   hostname === domain || hostname.endsWith(`.${domain}`);
 
+// Đợt 16: mỗi lần có thể chạy Chrome tới 300 s.
+const FETCHES_PER_MINUTE = 10;
+
 export async function POST(request: NextRequest) {
+  const limit = await rateLimit(request, "fetch-text", FETCHES_PER_MINUTE);
+  if (!limit.ok) return tooManyRequests(limit.retryAfter);
   let browser: Awaited<ReturnType<typeof launchBrowser>> | null = null;
 
   try {

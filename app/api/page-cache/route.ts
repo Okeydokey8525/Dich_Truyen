@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { PAGE_CACHE_VERSION, pageIdentityFromImageUrl, type CachedOverlay, type CachedPage, type Rect } from "@/lib/pageCacheKey";
-import { getMany, isSharedStoreEnabled, setMany } from "@/lib/sharedStore";
+import { getMany, isSharedStoreEnabled, runPipeline, setMany } from "@/lib/sharedStore";
+import { containsLink, ipTag, rateLimit, tooManyRequests, verifySignedTexts } from "@/lib/abuseGuard";
 import { normalizeSeriesId, seriesDialogueVersion } from "@/lib/seriesDialogue";
 
 // Cache bản dịch cả trang (đợt 4B): người đầu tiên đọc trang thì Lens + dịch rồi lưu;
@@ -76,11 +77,15 @@ const readPage = (body: Record<string, unknown>): CachedPage | null => {
   return { width, height, overlays: result };
 };
 
-const parseRequest = (image: unknown, target: unknown, series?: string) => {
+const parseIdentity = (image: unknown, target: unknown) => {
   if (typeof image !== "string" || image.length > 2000) return null;
   if (typeof target !== "string" || !TARGETS.test(target)) return null;
-  const identity = pageIdentityFromImageUrl(image);
-  return identity ? cacheKey(identity, target, series) : null;
+  return pageIdentityFromImageUrl(image);
+};
+
+const parseRequest = (image: unknown, target: unknown, series?: string) => {
+  const identity = parseIdentity(image, target);
+  return identity ? cacheKey(identity, target as string, series) : null;
 };
 
 export async function GET(request: NextRequest) {
@@ -106,7 +111,12 @@ export async function GET(request: NextRequest) {
   }
 }
 
+// Đợt 16: mỗi trang dịch xong gửi một lần; 60/phút là dư cho người đọc thật.
+const SAVES_PER_MINUTE = 60;
+
 export async function POST(request: NextRequest) {
+  const limit = await rateLimit(request, "page-cache", SAVES_PER_MINUTE);
+  if (!limit.ok) return tooManyRequests(limit.retryAfter);
   const raw = await request.text();
   if (raw.length > MAX_BODY_BYTES) return NextResponse.json({ error: "Dữ liệu quá lớn" }, { status: 413 });
   let body: Record<string, unknown>;
@@ -121,6 +131,24 @@ export async function POST(request: NextRequest) {
   if (!key || !page) return NextResponse.json({ error: "Dữ liệu trang không hợp lệ" }, { status: 400 });
   if (body.v !== PAGE_CACHE_VERSION || body.dialogue !== seriesDialogueVersion(series)) return NextResponse.json({ saved: false });
   if (!isSharedStoreEnabled()) return NextResponse.json({ saved: false, enabled: false });
+
+  // Đợt 16: mọi câu dịch phải đến từ /api/translate-text cho đúng trang này (có chữ ký), và không chứa link.
+  const identity = parseIdentity(body.image, body.target)!;
+  const texts = page.overlays.map((overlay) => overlay.translatedText);
+  if (texts.some(containsLink)) return NextResponse.json({ saved: false, reason: "link" }, { status: 422 });
+  const check = verifySignedTexts(identity, body.target as string, body.signed, texts);
+  if (!check.ok) {
+    console.warn("[page-cache] từ chối lưu:", check.reason, identity.slice(0, 60));
+    return NextResponse.json({ saved: false, reason: check.reason }, { status: 422 });
+  }
+  // Trang rỗng (ghi công/quảng cáo) không có câu nào để ký: chỉ lưu khi 2 IP khác nhau cùng báo rỗng,
+  // để một người không xóa được bản dịch của hàng loạt trang.
+  if (page.overlays.length === 0) {
+    const voteKey = `${key}:empty`;
+    const votes = await runPipeline([["SADD", voteKey, ipTag(request)], ["EXPIRE", voteKey, EMPTY_TTL_SECONDS], ["SCARD", voteKey]]);
+    const voters = Number(votes?.[2]?.result ?? 0);
+    if (voters < 2) return NextResponse.json({ saved: false, reason: "need-second-vote" });
+  }
 
   // NX: giữ bản lưu đầu tiên, không ai ghi đè được bản dịch đã có.
   const saved = await setMany(

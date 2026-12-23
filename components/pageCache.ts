@@ -53,6 +53,7 @@ export function saveCachedPage(
   size: { width: number; height: number },
   overlays: TranslationOverlay[],
   series?: string,
+  signed: Array<{ t: string; s: string }> = [],
 ) {
   const payload: CachedPage = {
     width: size.width,
@@ -77,7 +78,7 @@ export function saveCachedPage(
   void fetch('/api/page-cache', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ image: imageUrl, target, v: PAGE_CACHE_VERSION, series, dialogue: seriesDialogueVersion(series), ...payload }),
+    body: JSON.stringify({ image: imageUrl, target, v: PAGE_CACHE_VERSION, series, dialogue: seriesDialogueVersion(series), signed, ...payload }),
     keepalive: true,
   }).catch(() => undefined)
 }

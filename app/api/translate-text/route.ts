@@ -9,6 +9,7 @@ import {
   restoreVocative, seriesDialogueNames, splitVocative, type DialogueRole,
 } from "@/lib/seriesDialogue";
 import { pageIdentityFromImageUrl } from "@/lib/pageCacheKey";
+import { rateLimit, signTranslation, tooManyRequests } from "@/lib/abuseGuard";
 
 export const runtime = "nodejs";
 
@@ -196,7 +197,14 @@ const translateChunk = async (
   }
 };
 
+// Đợt 16: một người đọc thường gửi ≤ 20 yêu cầu/phút (mỗi trang một yêu cầu); 60 là đủ rộng.
+const REQUESTS_PER_MINUTE = 60;
+// Mỗi IP dùng Gemini tối đa 100 trang/ngày, để một người không tiêu hết hạn mức chung (AI_DAILY_LIMIT).
+const AI_PAGES_PER_IP_PER_DAY = 100;
+
 export async function POST(request: NextRequest) {
+  const limit = await rateLimit(request, "translate", REQUESTS_PER_MINUTE);
+  if (!limit.ok) return tooManyRequests(limit.retryAfter);
   try {
     const sessionId = request.headers.get("x-readora-session-id") || "unknown-session";
     const requestJobId = request.headers.get("x-readora-job-id") || "unknown-job";
@@ -215,8 +223,10 @@ export async function POST(request: NextRequest) {
       const seriesId = context === true ? normalizeSeriesId(series) : undefined;
       let roles: Array<DialogueRole | undefined> = [];
       // Đợt 7A–7B: trang đọc gửi context: true (cả trang theo thứ tự đọc) và series = mã truyện.
+      const pageId = typeof image === "string" && image.length <= 2000 ? pageIdentityFromImageUrl(image) : null;
+      // Đợt 16: chữ ký cho từng câu, gắn với trang này; /api/page-cache chỉ lưu câu có chữ ký.
+      const sign = (value: string) => (pageId ? signTranslation(pageId, String(target), value) : undefined);
       if (context === true) {
-        const pageId = typeof image === "string" && image.length <= 2000 ? pageIdentityFromImageUrl(image) : null;
         if (pageId && Array.isArray(positions) && positions.length === texts.length && contextualVietnamese) {
           roles = positions.map((position) => {
             if (!position || typeof position.x !== "number" || typeof position.y !== "number" ||
@@ -226,11 +236,12 @@ export async function POST(request: NextRequest) {
         }
         try {
           // Đợt 7C: có GEMINI_API_KEY thì thử Gemini trước, hết lượt/lỗi thì Google.
-          const translators = isAiTranslateEnabled() ? [geminiGroupTranslator, googleGroupTranslator] : [googleGroupTranslator];
+          const aiAllowed = isAiTranslateEnabled() && (await rateLimit(request, "ai", AI_PAGES_PER_IP_PER_DAY, 86400)).ok;
+          const translators = aiAllowed ? [geminiGroupTranslator, googleGroupTranslator] : [googleGroupTranslator];
           const page = await translatePageWithContext(texts as string[], String(source), String(target), { series: seriesId, translators, roles });
           console.info("[translate-text] context", { lines: texts.length, provider: page.provider, names: page.names });
           return NextResponse.json(
-            { results: page.texts.map((value) => ({ text: value, provider: page.provider })), names: page.names, cacheable: page.cacheable },
+            { results: page.texts.map((value) => ({ text: value, provider: page.provider, sig: sign(value) })), names: page.names, cacheable: page.cacheable },
             { headers: { "Cache-Control": "no-store" } },
           );
         } catch (error) {
@@ -248,7 +259,8 @@ export async function POST(request: NextRequest) {
           }
         });
       }
-      return NextResponse.json({ results, ...(context === true ? { cacheable: false } : {}) }, { headers: { "Cache-Control": "no-store" } });
+      const signedResults = results.map((result) => ("text" in result && typeof result.text === "string" ? { ...result, sig: sign(result.text) } : result));
+      return NextResponse.json({ results: signedResults, ...(context === true ? { cacheable: false } : {}) }, { headers: { "Cache-Control": "no-store" } });
     }
 
     if (typeof text !== "string" || !text.trim()) {
