@@ -148,6 +148,11 @@ Xem [kế hoạch và tiêu chí đo](KE_HOACH_DOT_10.md).
 - **12D** [x] Tìm bằng tiếng Việt có dấu: dịch từ khóa sang tiếng Anh (Redis 90 ngày), bỏ từ nối, tìm theo bản dịch; kết quả khớp từ gốc chỉ giữ khi tên chứa đủ từ khóa.
 - Kế tiếp: chờ Thành gộp và triển khai readora.click; sau đó gửi sitemap lên Google Search Console.
 
+### Đợt 17 – Điện thoại
+- [x] Trang chủ: ISR 5 phút, máy chủ vẽ sẵn khung nổi bật + lưới truyện (lấy từ chính API trang chủ), React hydrate thay vì vẽ lại; API trang chủ cho CDN trả bản cũ tới 1 ngày; ảnh nền mờ chỉ từ 640 px (bản 256 px); tải trước ảnh bìa nổi bật. LCP điện thoại (iPhone 13, 4G, CPU ×4) 4,4–5,5 s → 1,4–2,8 s.
+- [x] Thể loại tiếng Việt ở khung nổi bật; nút thanh đọc cao 40 px trên điện thoại; cỡ chữ dịch mặc định "Lớn" dưới 640 px.
+- Kế tiếp: ghi công nhóm dịch ở danh sách chương và trang đọc; kiểm thử tự động cho các hàm thuần; danh sách bỏ qua cho `eslint .`.
+
 ### Đợt 16 – Chống phá
 - [x] Chữ ký bản dịch: `/api/translate-text` ký từng câu theo trang (HMAC, khóa `READORA_SIGNING_SECRET` hoặc token Redis); `/api/page-cache` chỉ lưu khi mọi ô dịch là một phần của câu có chữ ký, không chứa link; trang rỗng cần 2 IP khác nhau cùng báo.
 - [x] Giới hạn lượt theo IP (Redis, không có thì bộ nhớ): dịch 60/phút, lưu cache 60/phút, lấy chương 30/phút, fetch-text 10/phút, Gemini 100 trang/IP/ngày.

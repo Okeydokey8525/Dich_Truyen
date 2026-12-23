@@ -720,3 +720,20 @@ Lương góp ý (ảnh truyện 4 khung trên Vercel sau 8D): chữ dịch nhỏ
 - Thử tấn công trên bản thử (`attack16.cjs`, trang giả mã băm toàn số 0): ghi chữ không ký → 422 missing-signatures; chữ ký giả → 422 bad-signature; câu thật + "evil.com" → 422 link; sửa một chữ → 422 unsigned-text; câu thật tách 2 khung + đổi ngoặc → lưu được; trang rỗng 1 IP → need-second-vote; 65 yêu cầu dịch liên tiếp → 59 qua (400 vì body sai) + 6 bị 429; ocr-log → 204. Lần thử để lại 1 khóa cache cho trang giả (không ai đọc, hết hạn sau 90 ngày).
 - Đọc thật trên bản thử (`legit16.cjs`, webtoon chương 0f01d260): 15 trang dịch xong đều `saved: true`, không có 422/429. Ở máy (không Redis): KDT trang 1–4 vẫn 8/2/0/4 ô; giới hạn bộ nhớ bật sau 60 yêu cầu/phút.
 - tsc 0 lỗi; lint các file đổi 0 lỗi mới (useMangaTranslator giữ 3 lỗi cũ). Sao lưu: `C:\LeDucLuong\_Luu_Tru_Ngoai\readora-16-2026-12-23T11-52-55\`.
+
+## 23/12/2026 – Đợt 17 · Điện thoại
+
+Đo bằng `lcp.cjs`/`lcp2.cjs` (iPhone 13, 4G giả lập, CPU chậm ×4) trên bản thử.
+
+| Bước | LCP | Ghi chú |
+|---|---|---|
+| Trước Đợt 17 | 4,4–4,7 s (ấm), 5,5 s (lần đo vai điện thoại) | Phần tử LCP = ảnh nền mờ khung nổi bật (196 KB, bản 512 px), bắt đầu tải ở giây 2,7–3,0 vì phải chờ JS; API trang chủ quá 35 phút không ai gọi thì MISS 3,9 s |
+| Tải trước ảnh + ảnh nền 256 px + bộ đệm API 1 ngày | 3,9–4,9 s | Ảnh tải xong ở giây 1,25 (59 KB) nhưng chỉ được vẽ khi React vẽ khung nổi bật |
+| ISR + vẽ sẵn ở máy chủ | 3,4–3,5 s | HTML đã có khung nổi bật (người dùng thấy từ giây 1,0), nhưng `useSearchParams` trên trang tĩnh khiến React bỏ HTML và vẽ lại; Chrome tính LCP theo bản vẽ lại |
+| Chỉ ô nhỏ `ReaderFlag` đọc tham số, trang chủ hydrate | 2,5–2,9 s | Nút DOM của HTML vẽ sẵn còn nguyên sau hydrate, không lỗi |
+| Ẩn ảnh nền mờ dưới 640 px | **1,4–2,8 s** (4 lần: 1,38 / 1,88 / 2,18 / 2,83) | Phần tử LCP = tên truyện nổi bật; dao động do CPU ×4 phải xử lý JS |
+
+- `app/page.tsx`: `revalidate = 300`, `loadHomePrimary()` gọi `/api/mangadex?action=home-primary` của chính web (`VERCEL_PROJECT_PRODUCTION_URL` hoặc `VERCEL_URL`, ở máy là localhost), lỗi/quá 4 s thì vẽ khung chờ như cũ. Script `READER_BOOT_SCRIPT` thêm lớp `readora-reader-boot` cho link trang đọc để ẩn trang chủ vẽ sẵn; trang đọc mở thẳng không nháy trang chủ, chỉ tải thêm 1 ảnh bìa.
+- `app/HomeEntry.tsx`: `ReaderFlag` (Suspense riêng) đọc `useSearchParams` rồi báo lên; trang chủ không còn nằm trong vùng bị vẽ lại. `MangaDexHome` nhận `initialPrimary`, đọc bản nhớ mô tả nổi bật sau khi hydrate, `suppressHydrationWarning` cho chữ "x phút trước".
+- Thanh đọc nổi: 0 nút nhỏ hơn 32 px trên điện thoại (trước 3). Cỡ chữ mặc định "Lớn" dưới 640 px: trung vị chữ dịch 12,0 → 12,2 px, nhỏ nhất 10,0 → 10,7 px (chữ vẫn bị giới hạn bởi bong bóng nên tăng ít). "Đặt lại mặc định" giờ xóa lựa chọn đã lưu.
+- tsc 0 lỗi; lint các file đổi 0 lỗi. Máy chủ dev ở máy phục vụ CSS cũ sau khi sửa globals.css (chưa nạp lại); bản build trên Vercel có quy tắc mới. Sao lưu: `C:\LeDucLuong\_Luu_Tru_Ngoai\readora-17-2026-12-23T12-19-18\`.
