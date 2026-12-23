@@ -648,3 +648,13 @@ Lương góp ý (ảnh truyện 4 khung trên Vercel sau 8D): chữ dịch nhỏ
 - Bỏ câu tiếng Việt đặt sẵn cho ảnh 3. Máy chủ xác định vai đã đối chiếu theo mã ảnh và tọa độ bong bóng. Gemini nhận vai theo thứ tự từng ô để xử lý khi người nói thay đổi. Với Google, gửi mệnh đề nguyên văn để dịch, giữ tên người được gọi và chỉnh đại từ ngôi hai khi đã xác định vai. Ô chưa rõ vai giữ cách dịch của nhà cung cấp.
 - Gom kết quả theo thứ tự ô, để câu OCR trùng nhau ở hai vị trí vẫn có thể mang hai cách xưng hô. Tách cache theo vai đã xác định và nâng phiên bản `tp:v3`, `pc:v6`.
 - Chrome cục bộ với Lens và Google Dịch thật đã kiểm tra các trang 2, 14, 23 và 24 của chương 1 KDT Scans. Ảnh 3 dịch thành “Might! Cậu cần được chữa lành ngay lập tức...!” và dùng dấu ngoặc kép cho “nghề nghiệp”. Kiểm tra giả lập thêm các vị trí trùng câu, vai khác, đổi truyện, Gemini lỗi và phục hồi.
+
+## 23/12/2026 – Đợt 10E · Sửa lùi chất lượng sau Đợt 10
+
+- Đo Đợt 10 trên bản thử: 4-koma trung vị cỡ chữ 16,3 px (8E: 24), webtoon 45 px, còn sót chữ gốc, ghi chú "TL/N" hiện 4,5 px, dòng tên truyện vẫn bị dịch.
+- Nguyên nhân chính: `findBubbleInterior` cắt khe hẹp cả bên trong khung chữ nên chữ đậm dày đặc chặn đường loang, trả `null` (lỗi `center`). Sửa: trong khung chữ chỉ cần điểm đủ điều kiện, tâm khung rơi vào nét chữ thì lấy điểm nền gần nhất trong lõi. 4-koma nhận được 9/11 bong bóng.
+- Xếp chữ: sàn cỡ chữ `max(9 px, 0,9 × cỡ tối thiểu)`, thử cả hình bong bóng và khung chữ nhật an toàn rồi lấy bản cho chữ to hơn; khung chữ nhật được nới tới 80 % chiều cao khung OCR mỗi phía (hình tô loang giữ 35 %).
+- Xóa chữ: có bong bóng nền sáng thì ép nền phẳng theo màu bong bóng, nới dải dò nét (0,9 × chiều cao dòng hai bên) và tô sạch phần lõi bong bóng giao vùng các dòng (`method: 'bubble'`).
+- Lọc: thêm mẫu TL/N, T/N, "Translator's note". Tên truyện: API chi tiết trả `altTitles`, trình đọc nhớ theo mã truyện, bộ lọc chờ tối đa 2,5 s; khớp theo từ hoặc theo từ mang nghĩa (≥ 5 từ, ≥ 60 %) để bắt tên nhóm dịch tự dịch lại.
+- Đo local (Lens + Google thật, không Redis/Gemini): KDT trang 0–9 có 29 ô, 0 đè, 0 tràn; trang ghi công, trang tái bản, "MAGNA FLAME HEXA BLAST", TL/N và dòng tên truyện đều bỏ qua. 4-koma 10 ô, trung vị 19,6 px. Webtoon trang 0–3 có 27 ô, trung vị 45 px, không sót chữ. Còn sót 3 chữ cái dính viền ở 4-koma ("U", "TH", "C") và vài ô ngắn nhỏ (12–13 px).
+- Sao lưu trước khi sửa: `C:\LeDucLuong\_Luu_Tru_Ngoai\readora-10e-2026-12-22T22-06-16\`.

@@ -190,7 +190,12 @@ export async function GET(request: NextRequest) {
       )
       // Đợt 6C: lượt theo dõi + điểm (lỗi thì bỏ qua, trang vẫn hiện).
       const stats = (await fetchStatistics([manga.id])).get(manga.id)
-      return NextResponse.json({ manga: { ...manga, follows: stats?.follows ?? null, rating: stats?.rating ?? null }, chapters, chapterCount: chapters.length }, { headers: publicCacheHeaders(300) })
+      // Đợt 10E: tên khác (en, ja-ro) để trình đọc giữ nguyên dòng tên truyện in trên trang.
+      const altTitles = Array.from(new Set([
+        ...Object.values(mangaResponse.data?.attributes?.title || {}),
+        ...(mangaResponse.data?.attributes?.altTitles || []).flatMap((entry: Record<string, string>) => [entry.en, entry['ja-ro']]),
+      ].filter((value): value is string => typeof value === 'string' && value.length > 2))).slice(0, 12)
+      return NextResponse.json({ manga: { ...manga, altTitles, follows: stats?.follows ?? null, rating: stats?.rating ?? null }, chapters, chapterCount: chapters.length }, { headers: publicCacheHeaders(300) })
     }
 
     const query = params.get('q')?.trim() || ''

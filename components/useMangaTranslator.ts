@@ -6,7 +6,7 @@ import { eraseTextPatch } from "@/components/textEraser";
 import { findBubbleInterior, sharesClosedBubble } from "@/components/bubbleFit";
 import { measureSourceText } from "@/components/sourceTextStyle";
 import { isLatinTextInNonLatinChapter, isUntranslated } from "@/components/translationFilters";
-import { buildNonDialogueContext, classifyNonDialogue, classifyPageArtwork, isBookPromotionLabel, isCreditLabel, isPreservedSkillName, type NonDialogueExplain } from "@/components/sfxFilter";
+import { buildNonDialogueContext, classifyNonDialogue, classifyPageArtwork, isBookPromotionLabel, isCreditLabel, isPreservedSkillName, isSeriesTitleText, waitForSeriesTitles, type NonDialogueExplain } from "@/components/sfxFilter";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useResolvedTheme } from "@/lib/theme";
 import Tesseract from "tesseract.js";
@@ -2212,6 +2212,7 @@ export default function useMangaTranslator() {
       // bỏ qua Lens và Google Dịch; màu nền và miếng vá xóa chữ tính lại trên máy.
       if (translateDuringScan && isPageCacheable(scanImage.url)) {
         const cached = await loadCachedPage(scanImage.url, targetLanguage, series);
+        await waitForSeriesTitles(series);
         if (isCancelled()) return;
         if (cached) {
           const cachedImage = imageRef.current?.src === scanImage.url
@@ -2232,18 +2233,21 @@ export default function useMangaTranslator() {
             const cachedOverlays: TranslationOverlay[] = cached.overlays.filter((item) => {
               const reason = isPreservedSkillName(item.ocrText, series ?? null)
                 ? 'ten-chieu'
-                : classifyNonDialogue({ text: item.ocrText, box: item.textBox ?? item, textBoxes: item.textBoxes }, dialogueContext);
+                : isSeriesTitleText(item.ocrText, series ?? null)
+                  ? 'ten-truyen'
+                  : classifyNonDialogue({ text: item.ocrText, box: item.textBox ?? item, textBoxes: item.textBoxes }, dialogueContext);
               if (reason) cachedSkipped.push({ text: item.ocrText, reason });
               return !reason;
             }).map((item) => {
               const box = { x: item.x, y: item.y, width: item.width, height: item.height };
               const colors = sampleOverlayColors(cachedImage, box, width, height) ?? {};
-              const patch = eraseTextPatch(cachedImage, box, width, height, item.textBoxes);
               const bubbleBox = findBubbleInterior(
                 cachedImage, item.textBox ?? box, width, height, item.translatedText,
                 cached.overlays.filter((other) => other !== item).map((other) => other.textBox ?? other),
                 item.textBoxes,
               );
+              // Đợt 10E: có hình bong bóng khép kín thì xóa sạch vùng chữ bên trong bong bóng.
+              const patch = eraseTextPatch(cachedImage, box, width, height, item.textBoxes, bubbleBox);
               const sourceStyle = measureSourceText(cachedImage, item.textBoxes, width, height);
               return {
                 ...item,
@@ -3036,6 +3040,7 @@ export default function useMangaTranslator() {
     series = getReaderSeries(),
   ) => {
     trackEvent('image_translation_start');
+    await waitForSeriesTitles(series);
     const translationRunId = scanCancellationRef.current;
     const isCancelled = () => scanCancellationRef.current !== translationRunId;
     const translateImage = targetImage ?? currentImage;
@@ -3073,7 +3078,9 @@ export default function useMangaTranslator() {
         const explain: NonDialogueExplain = {};
         const reason = isPreservedSkillName(segment.text, series ?? null)
           ? 'ten-chieu'
-          : classifyNonDialogue(segment, context, explain);
+          : isSeriesTitleText(segment.text, series ?? null)
+            ? 'ten-truyen'
+            : classifyNonDialogue(segment, context, explain);
         if (reason) skipped.push({ text: segment.text, reason });
         else if (explain.strength || explain.big) suspects.push({ text: segment.text, ...explain });
         return !reason;
@@ -3261,16 +3268,17 @@ export default function useMangaTranslator() {
               if (!sourceImage) return {};
               const colors = sampleOverlayColors(sourceImage, expandedBox, sourceWidth, sourceHeight) ?? {};
               // Chỉ vá các nét nhận diện được. Nếu không tách được nét, giữ ảnh và dùng chữ có viền.
-              const patch = eraseTextPatch(sourceImage, expandedBox, sourceWidth, sourceHeight, segment.textBoxes);
-              if (patch?.method && process.env.NODE_ENV !== 'production') {
-                console.info('[Readora xóa chữ]', JSON.stringify({ text: segment.text.slice(0, 40), method: patch.method }));
-              }
               // Tìm vùng an toàn trong bong bóng. Nếu thiếu căn cứ, chỉ xếp trong khung chữ gốc.
               const bubbleBox = findBubbleInterior(
                 sourceImage, segment.textBox ?? segment.box, sourceWidth, sourceHeight, translatedText,
                 segments.filter((other) => other !== segment).map((other) => other.textBox ?? other.box),
                 segment.textBoxes,
               );
+              // Chỉ vá các nét nhận diện được (Đợt 10E: trong bong bóng khép kín thì xóa sạch vùng chữ).
+              const patch = eraseTextPatch(sourceImage, expandedBox, sourceWidth, sourceHeight, segment.textBoxes, bubbleBox);
+              if (patch?.method && process.env.NODE_ENV !== 'production') {
+                console.info('[Readora xóa chữ]', JSON.stringify({ text: segment.text.slice(0, 40), method: patch.method }));
+              }
               // Đợt 8D: cỡ và độ dày nét chữ gốc để chữ dịch giống bản gốc.
               const sourceStyle = measureSourceText(sourceImage, segment.textBoxes, sourceWidth, sourceHeight);
               return { ...colors, ...(patch ? { patch } : {}), ...(bubbleBox ? { bubbleBox } : {}), ...(sourceStyle ? { sourceStyle } : {}) };

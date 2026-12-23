@@ -149,6 +149,9 @@ function findBubbleInteriorCore(
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
       const index = y * width + x
+      // Đợt 10E: trong khung chữ, khe trắng hẹp là khoảng giữa các chữ (chữ đậm, dòng sát nhau), không phải
+      // chỗ hở của viền. Giữ chúng để vùng loang nối được hết nền trong bong bóng.
+      if (inBox(x, y)) { passable[index] = eligible[index]; continue }
       passable[index] = eligible[index] && eligible[y * width + Math.max(0, x - narrow)] &&
         eligible[y * width + Math.min(width - 1, x + narrow)] &&
         eligible[Math.max(0, y - narrow) * width + x] &&
@@ -287,9 +290,21 @@ function findBubbleInteriorCore(
   }
 
   // 3) Lấy khoảng liền theo từng hàng sau khi co vào trong; dùng cùng mặt nạ cho hình chữ nhật.
-  const shapeColumn = centerWorkX
-  const shapeRow = centerWorkY
-  if (outside[shapeRow * width + shapeColumn]) return fail('center')
+  // Đợt 10E: tâm khung chữ có thể rơi đúng vào nét chữ dày hoặc khe hẹp bị co mất. Khi đó lấy điểm
+  // trong vùng gần tâm nhất, vẫn thuộc lõi khung chữ (bỏ 16 % mỗi mép), thay vì bỏ cả bong bóng.
+  let shapeColumn = centerWorkX
+  let shapeRow = centerWorkY
+  if (outside[shapeRow * width + shapeColumn]) {
+    let bestDistance = Infinity
+    for (let y = boxTop + innerY; y <= boxBottom - innerY; y += 1) {
+      for (let x = boxLeft + innerX; x <= boxRight - innerX; x += 1) {
+        if (outside[y * width + x]) continue
+        const distance = (x - centerWorkX) ** 2 + (y - centerWorkY) ** 2
+        if (distance < bestDistance) { bestDistance = distance; shapeColumn = x; shapeRow = y }
+      }
+    }
+    if (!Number.isFinite(bestDistance)) return fail('center')
+  }
   const spanAt = (y: number): [number, number] | null => {
     if (outside[y * width + shapeColumn]) return null
     let l = shapeColumn
@@ -345,7 +360,7 @@ function findBubbleInteriorCore(
         const h = heights[stack[--top]]
         const startX = top > 0 ? stack[top - 1] + 1 : 0
         const w = x - startX
-        if (startX <= centerWorkX && centerWorkX < x && y - h + 1 <= centerWorkY && centerWorkY <= y) {
+        if (startX <= shapeColumn && shapeColumn < x && y - h + 1 <= shapeRow && shapeRow <= y) {
           const score = Math.round(estimateFont(w, h) * 4) / 4
           // Bằng điểm (thường cùng chạm trần): chọn hình rộng hơn rồi thấp hơn, chữ ít dòng và gọn.
           if (score > best.score || (score === best.score && (w > best.w || (w === best.w && h < best.h)))) {
@@ -371,9 +386,9 @@ function findBubbleInteriorCore(
     height: rh / scale,
   }
 
-  // Vùng tìm được phải đủ lớn và chứa tâm khung chữ, nếu không coi như không chắc.
-  const centerX = box.x + box.width / 2
-  const centerY = box.y + box.height / 2
+  // Vùng tìm được phải đủ lớn và chứa điểm neo trong lõi khung chữ, nếu không coi như không chắc.
+  const centerX = left + (shapeColumn + 0.5) / scale
+  const centerY = top + (shapeRow + 0.5) / scale
   const containsCenter = centerX >= result.x && centerX <= result.x + result.width && centerY >= result.y && centerY <= result.y + result.height
   if (!containsCenter) return fail('center')
   if (result.width * result.height < box.width * box.height * 0.35) return fail('small')

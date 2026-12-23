@@ -29,6 +29,8 @@ const AD_PATTERN = new RegExp([
   String.raw`\b(?:scanlations?|translated\s+by)\b`,
   String.raw`\b(?:translator|typesetter|proofreader|cleaner|redrawer|editor|raw\s+provider|quality\s+checker)s?\s*[:：]`,
   String.raw`^\s*(?:TL|TS|PR|QC|CL|RD|ED|RAW)\s*[:：]`,
+  // Đợt 10E: ghi chú của nhóm dịch ("TL/N:", "T/N:", "TL note:", "Translator's note:").
+  String.raw`^\W*(?:t\s*\/?\s*l\s*\/?\s*n|t\s*\/\s*n|tl\s*note|translator'?s?\s+notes?)\b\s*[:：.-]`,
   // Trang credit: dòng chỉ có tên vai trò ("TRANSLATOR", "CLEANER/REDRAWER", "RAWS", "Staff").
   String.raw`^\s*(?:(?:proofreaders?|translators?|cleaners?|redrawers?|typesetters?|editors?|quality\s+checkers?|raws?|staff|scanlation\s+staff)\s*[\/&,|]?\s*)+$`,
   String.raw`\b(?:art|story|adapted|illustrated)\s+by\b`,
@@ -59,6 +61,56 @@ const FINAL_BOSS_SKILLS = new Set(['magna flame hexa blast', 'hexa flame magna e
 export function isPreservedSkillName(text: string, series: string | null): boolean {
   return series === '424128bc-63a6-4d23-900b-f3eca5be8f8d' &&
     FINAL_BOSS_SKILLS.has(normalizeLabel(text.replace(/[:：]/gu, ' ')).replace(/[!！.。…]+$/u, '').trim().toLowerCase())
+}
+
+// Đợt 10E: tên truyện (MangaDex title + altTitles) theo mã truyện, để giữ nguyên dòng tên truyện in trên trang.
+const seriesTitleWords = new Map<string, string[][]>()
+const titleWords = (text: string) => text.normalize('NFKC').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((word) => word.length > 1)
+// Nhóm dịch hay tự dịch lại tên truyện ("The second round of adventurer life begins after conquering the last boss"
+// thay cho "Second Adventurer Life After Defeating the Final Boss"): so thêm theo từ mang nghĩa, bỏ đuôi số nhiều.
+const TITLE_STOPWORDS = new Set(['the', 'of', 'and', 'in', 'to', 'me', 'my', 'with', 'for', 'on', 'at', 'is', 'are', 'an', 'no', 'ni', 'wa', 'ga', 'wo', 'de'])
+const contentWords = (text: string) => titleWords(text.replace(/['’]s\b/giu, ''))
+  .filter((word) => word.length > 2 && !TITLE_STOPWORDS.has(word))
+  .map((word) => word.length > 4 ? word.replace(/(?:es|s)$/u, '') : word)
+const seriesTitleVocabulary = new Map<string, Set<string>>()
+
+export function rememberSeriesTitles(series: string, titles: string[]) {
+  if (!series) return
+  const variants = titles.flatMap((title) => [title, ...title.split(/\s*[:：]\s*|\s+[-–]\s+/u)])
+    .map(titleWords).filter((words) => words.length >= 3)
+  seriesTitleWords.set(series, variants)
+  seriesTitleVocabulary.set(series, new Set(titles.flatMap(contentWords)))
+}
+
+// Trang đầu thường được quét trước khi API chi tiết (chậm, kèm danh sách chương) trả tên truyện về.
+const pendingTitles = new Map<string, Promise<unknown>>()
+export function trackSeriesTitles(series: string, job: Promise<unknown>) {
+  if (series) pendingTitles.set(series, job)
+}
+/** Chờ tên truyện tối đa `timeout` ms (đã có hoặc không có yêu cầu nào thì trả về ngay). */
+export async function waitForSeriesTitles(series: string | null | undefined, timeout = 2500) {
+  const job = series && !seriesTitleWords.has(series) ? pendingTitles.get(series) : undefined
+  if (!job) return
+  await Promise.race([job.catch(() => undefined), new Promise((resolve) => setTimeout(resolve, timeout))])
+}
+
+/** Dòng chữ gần như trùng tên truyện (≥ 80 % số từ nằm trong một tên, và phủ ≥ 60 % tên đó). */
+export function isSeriesTitleText(text: string, series: string | null): boolean {
+  const variants = series ? seriesTitleWords.get(series) : undefined
+  if (!variants?.length) return false
+  const words = titleWords(text)
+  if (words.length < 3) return false
+  if (variants.some((title) => {
+    const set = new Set(title)
+    const hits = words.filter((word) => set.has(word)).length
+    return hits / words.length >= 0.8 && hits / title.length >= 0.6
+  })) return true
+  // Tên dịch lại: ≥ 5 từ mang nghĩa có trong các tên truyện và chiếm ≥ 60 % số từ mang nghĩa của dòng.
+  const vocabulary = series ? seriesTitleVocabulary.get(series) : undefined
+  const content = contentWords(text)
+  if (!vocabulary || content.length < 5) return false
+  const hits = content.filter((word) => vocabulary.has(word)).length
+  return hits >= 5 && hits / content.length >= 0.6
 }
 
 export function isCreditLabel(text: string): boolean {

@@ -1,4 +1,4 @@
-import type { SelectionRect } from '@/components/types'
+import type { BubbleShape, SelectionRect } from '@/components/types'
 
 // Xóa nét chữ gốc quanh một vùng chữ, trả về một "miếng vá" (ảnh nhỏ) đặt đè lên đúng chỗ đó.
 // Cây phân loại nền (đo trên dải viền quanh khung chữ, nơi gần như chỉ có nền):
@@ -19,7 +19,7 @@ export type ErasePatch = {
   width: number
   height: number
   mode: 'flat' | 'gradient' | 'complex'
-  method: 'color' | 'glyph'
+  method: 'color' | 'glyph' | 'bubble'
   /** Độ sáng trung bình của khung chữ sau khi xóa (0–255). */
   luma: number
 }
@@ -231,6 +231,8 @@ export function eraseTextPatch(
   imageHeight: number,
   /** Khung từng dòng chữ OCR (Lens), để biết cỡ một dòng; thiếu thì lấy cạnh ngắn của khung. */
   lineBoxes?: SelectionRect[],
+  /** Đợt 10E: vùng trong bong bóng (bubbleFit). Hình khép kín nền sáng thì xóa sạch vùng chữ trong hình. */
+  bubble?: { shape?: BubbleShape } | null,
 ): ErasePatch | null {
   if (!imageWidth || !imageHeight || box.width < 2 || box.height < 2) return null
   // Vùng chữ quá lớn (gần cả trang) thường là OCR gom nhầm: không vá để tránh xóa mất hình.
@@ -263,6 +265,53 @@ export function eraseTextPatch(
     return null // ảnh khác nguồn không cho đọc điểm ảnh
   }
   const pixels = imageData.data
+
+  // Đợt 10E: chữ trong bong bóng nền sáng (bubbleFit đã tìm được hình). Biết chắc màu nền là màu bong bóng,
+  // nên dùng cách nền phẳng (lần theo nét chữ trong các dòng, bắt được cả chữ chạm sát viền) với màu đó,
+  // và tô sạch thêm phần lõi hình bong bóng giao với vùng các dòng chữ (xóa vệt mờ, chữ Lens bỏ sót).
+  const bubbleFill = (() => {
+    const shape = bubble?.shape
+    if (!shape || shape.left.length < 3) return null
+    const rows = shape.left.length
+    const lines = lineBoxes?.length ? lineBoxes : [box]
+    const sizes = lines.map((line) => Math.min(line.width, line.height)).sort((a, b) => a - b)
+    const lineSize = Math.max(4, sizes[sizes.length >> 1])
+    const growX = lineSize * 0.7
+    const growY = lineSize * 0.5
+    const inShape = (x: number, y: number) => {
+      const ix = left + (x + 0.5) / scale
+      const iy = top + (y + 0.5) / scale
+      const row = Math.floor((iy - shape.top) / shape.rowHeight)
+      return row >= 0 && row < rows && ix >= shape.left[row] && ix <= shape.right[row]
+    }
+    const inText = (x: number, y: number) => {
+      const ix = left + (x + 0.5) / scale
+      const iy = top + (y + 0.5) / scale
+      return lines.some((line) => ix >= line.x - growX && ix <= line.x + line.width + growX && iy >= line.y - growY && iy <= line.y + line.height + growY)
+    }
+    const core = new Uint8Array(width * height)
+    const background: number[][] = [[], [], []]
+    let coreCount = 0
+    for (let y = 0; y < height; y += 1) {
+      for (let x = 0; x < width; x += 1) {
+        if (!inShape(x, y)) continue
+        const index = y * width + x
+        if (inText(x, y)) { core[index] = 1; coreCount += 1 } else for (let c = 0; c < 3; c += 1) background[c].push(pixels[index * 4 + c])
+      }
+    }
+    if (coreCount < 16 || background[0].length < 24) return null
+    const bg = background.map((values) => values.sort((a, b) => a - b)[values.length >> 1])
+    if (Math.min(...bg) < 170) return null
+    // Phần bong bóng ngoài vùng chữ phải gần như một màu (không có hình vẽ bên trong).
+    let close = 0
+    for (let i = 0; i < background[0].length; i += 1) {
+      if (Math.abs(background[0][i] - bg[0]) + Math.abs(background[1][i] - bg[1]) + Math.abs(background[2][i] - bg[2]) < 45) close += 1
+    }
+    if (close / background[0].length < 0.85) return null
+    // Hình hở (cắt ở mép ảnh/khung) có thể lẫn nền bên ngoài: chỉ lần nét, không tô lõi.
+    return { bg, core: shape.open ? null : core }
+  })()
+
 
   // Khung chữ và vùng được phép xóa (khung chữ nới thêm `margin`) trong hệ tọa độ làm việc.
   const toWork = (value: number, origin: number) => (value - origin) * scale
@@ -337,7 +386,11 @@ export function eraseTextPatch(
   let method: ErasePatch['method']
   let planes: Plane[] = robustPlanes
   let planeStd = planeFit.std
-  if (flatFit.fraction >= 0.75 && flatFit.std < 10) {
+  if (bubbleFill) {
+    mode = 'flat'
+    planes = bubbleFill.bg.map((value) => [value, 0, 0] as Plane)
+    planeStd = Math.min(flatFit.std, 6)
+  } else if (flatFit.fraction >= 0.75 && flatFit.std < 10) {
     mode = 'flat'
     planes = median.map((value) => [value, 0, 0] as Plane)
     planeStd = flatFit.std
@@ -352,7 +405,9 @@ export function eraseTextPatch(
   // Khi dải viền có một màu nền chiếm đa số (bóng thoại trắng có viền gai đen...), chỉ lan màu
   // từ những điểm gần màu đó; viền đen, gai, nét vẽ không được dùng làm nguồn tô.
   const dominantBackground = mode !== 'gradient' && flatFit.fraction >= 0.5
-  const isSource = (index: number) => !dominantBackground || colorDistance(index, (channel) => median[channel]) < 45
+  const isSource = (index: number) => bubbleFill
+    ? colorDistance(index, (channel) => bubbleFill.bg[channel]) < 45
+    : !dominantBackground || colorDistance(index, (channel) => median[channel]) < 45
   let target: Uint8Array
 
   if (mode === 'complex') {
@@ -625,8 +680,9 @@ export function eraseTextPatch(
       const x = toWork(line.x, left)
       const y = toWork(line.y, top)
       const lineHeight = Math.max(1, line.height * scale)
-      const side = Math.min(pad * scale * 0.8, lineHeight * 0.4)
-      const vertical = Math.min(pad * scale * 0.8, lineHeight * 0.18)
+      // Đợt 10E: trong bong bóng đã đo, quanh dòng chữ chỉ có nền → nới rộng hơn để bắt chữ cái Lens bỏ sót ở hai đầu.
+      const side = Math.min(pad * scale * (bubbleFill ? 0.95 : 0.8), lineHeight * (bubbleFill ? 0.9 : 0.4))
+      const vertical = Math.min(pad * scale * 0.8, lineHeight * (bubbleFill ? 0.3 : 0.18))
       return {
         left: x - side,
         top: y - vertical,
@@ -638,8 +694,9 @@ export function eraseTextPatch(
       }
     })
     target = traceGlyphs(candidate, width, height, bands)
-    if (!target.some((value) => value !== 0)) return null
-    method = 'glyph'
+    const core = bubbleFill?.core
+    if (!target.some((value) => value !== 0) && !core) return null
+    method = bubbleFill ? 'bubble' : 'glyph'
     const rgb = new Float32Array(width * height * 3)
     const known = new Uint8Array(width * height)
     for (let y = 0; y < height; y += 1) {
@@ -657,6 +714,13 @@ export function eraseTextPatch(
       // Phần nền đệm chỉ che răng cưa khi thu/phóng, giữ RGB gốc ở các điểm đã khớp nền.
       if (!target[index] || candidate[index] === 0) continue
       for (let channel = 0; channel < 3; channel += 1) pixels[index * 4 + channel] = rgb[index * 3 + channel]
+    }
+    if (core) {
+      for (let index = 0; index < width * height; index += 1) {
+        if (!core[index]) continue
+        target[index] = 1
+        for (let channel = 0; channel < 3; channel += 1) pixels[index * 4 + channel] = bubbleFill.bg[channel]
+      }
     }
   }
 

@@ -27,6 +27,7 @@ import UploadPanel from '@/components/UploadPanel'
 import ImageControlBar from '@/components/ChapterImageControlBar'
 import TextTranslatePanel from '@/components/TextTranslatePanel'
 import useMangaTranslator from '@/components/useMangaTranslator'
+import { rememberSeriesTitles, trackSeriesTitles } from '@/components/sfxFilter'
 import ReadoraHeader from '@/components/ReadoraHeaderWithSources'
 import type { TranslationOverlay, UploadedImage } from '@/components/types'
 
@@ -1002,12 +1003,13 @@ function ReaderPageContent() {
     if (!readerMode || !readerMangaId) return
     const isRawkuma = readerMangaId.startsWith('rawkuma_') || !/^[0-9a-f-]{36}$/i.test(readerMangaId)
     const rawkumaSlug = readerMangaId.startsWith('rawkuma_') ? readerMangaId.slice('rawkuma_'.length) : readerMangaId
-    void fetch(isRawkuma
+    const job = fetch(isRawkuma
       ? `/api/rawkuma?action=detail&slug=${encodeURIComponent(rawkumaSlug)}`
       : `/api/mangadex?action=detail&id=${encodeURIComponent(readerMangaId)}`)
       .then((response) => response.json())
       .then((data) => {
         if (data.manga?.title) {
+          rememberSeriesTitles(readerMangaId, [data.manga.title, ...(Array.isArray(data.manga.altTitles) ? data.manga.altTitles : [])])
           setReaderMangaTitle(data.manga.title)
           setReaderMangaCover(typeof data.manga.cover === 'string' ? data.manga.cover : null)
           setHeaderSearchQuery(data.manga.title)
@@ -1023,6 +1025,7 @@ function ReaderPageContent() {
           .sort((left: { chapter: string }, right: { chapter: string }) => Number.parseFloat(right.chapter) - Number.parseFloat(left.chapter)))
       })
       .catch((error) => console.warn('[MangaDex navigation] chapter list failed:', error))
+    trackSeriesTitles(readerMangaId, job)
   }, [readerMode, readerMangaId])
 
   // Đợt 5B: ghi lịch sử đọc trên máy (truyện, chương, trang đang xem) và đánh dấu chương đã đọc.

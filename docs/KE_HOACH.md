@@ -131,6 +131,7 @@ Xem [kế hoạch và tiêu chí đo](KE_HOACH_DOT_10.md).
 - **10B** [x] Xóa theo mặt nạ nét chữ và bỏ tô cả ô. Đo local trên ảnh 4 và 9: giữ mép tóc và viền kiểm tra, không còn vệt chữ tối ở mép trái trong mẫu đo.
 - **10C** [x] Đo và xếp từng dòng trong vùng an toàn của bong bóng. Chặn tràn ở bong bóng răng cưa, hỗ trợ quầng trắng mờ và thu chữ trong khung OCR khi chưa đủ căn cứ đo được mép. Đã kiểm tra local trên ảnh 2, 5 và 6.
 - **10D** [x] Gộp các dòng có cùng vùng trong bong bóng. Đã kiểm tra ảnh 3 và dùng vai người nói và người nghe theo từng bong bóng, đồng thời chỉnh khoảng trắng trong dấu ngoặc kép. Cache dùng `pc:v6` và `tp:v3`.
+- **10E** [x] Sửa lùi sau khi đo 10 trên bản thử: bubbleFit tìm lại được bong bóng chữ đậm (4-koma 9/11 ô, trước 3/11), cỡ chữ có sàn ~9 px và chọn hình bong bóng hoặc khung chữ nhật cho chữ to hơn (4-koma trung vị 16,3 → 19,6 px), xóa chữ trong bong bóng theo màu bong bóng, bỏ ghi chú TL/N và dòng tên truyện (kể cả tên nhóm dịch tự dịch lại). Không đổi khóa cache.
 
 ### Đợt 6 – Máy xử lý việc nặng (chỉ khi số đo cho thấy cần)
 Oracle Always Free hoặc VPS, hàng đợi cho Chrome ẩn / OCR / model; Vercel vẫn lo phần web.
