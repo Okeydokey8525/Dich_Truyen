@@ -189,6 +189,8 @@ function ReaderPageContent() {
   const [stripScrollRequest, setStripScrollRequest] = useState<{ index: number; nonce: number; behavior?: ScrollBehavior } | null>(null)
   const [pageStatus, setPageStatus] = useState<Record<string, StripPageStatus>>({})
   const [stripQueueTick, setStripQueueTick] = useState(0)
+  // Đợt 13: chương kế tiếp được lấy danh sách trang và dịch trước vài trang đầu.
+  const prefetchRef = useRef<{ url: string; at: number; data: { success?: boolean; images?: string[]; chapterNavigation?: unknown } | null; loading: boolean; next: number } | null>(null)
   // Trang đã được đưa vào dịch tự động (dùng chung cho cả hai chế độ) để đổi chế độ
   // không làm quét lại trang đã dịch.
   const attemptedPageIdsRef = useRef(new Set<string>())
@@ -695,7 +697,12 @@ function ReaderPageContent() {
 
     try {
       setIsFetchingUrl(true)
-      const response = await fetch('/api/fetch-manga', {
+      // Đợt 13: chương kế tiếp đã lấy sẵn danh sách trang (< 10 phút, link ảnh MangaDex@Home còn hạn) thì dùng luôn.
+      const prefetched = prefetchRef.current
+      const prefetchedData = prefetched?.url === requestedUrl && prefetched.data?.success && Date.now() - prefetched.at < 10 * 60 * 1000
+        ? prefetched.data
+        : null
+      const response = prefetchedData ? null : await fetch('/api/fetch-manga', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -711,8 +718,8 @@ function ReaderPageContent() {
           })(),
         }),
       })
-      const data = await response.json()
-      console.log('Phản hồi lấy ảnh:', data)
+      const data = prefetchedData ?? await response!.json()
+      console.log('Phản hồi lấy ảnh:', prefetchedData ? '(dùng bản lấy sẵn)' : '', data)
 
       if (data.success && data.images && data.images.length > 0) {
         const fetchedImages = data.images as string[]
@@ -768,6 +775,83 @@ function ReaderPageContent() {
     }
   }
 
+  // Chương đích (MangaDex) khi bấm chương trước/sau: dùng danh sách chương nếu có, không thì link trên URL.
+  const mangaDexTarget = (direction: -1 | 1) => {
+    const queryNavigationUrl = direction < 0
+      ? (previousChapterId ? `https://mangadex.org/chapter/${previousChapterId}` : undefined)
+      : (nextChapterId ? `https://mangadex.org/chapter/${nextChapterId}` : undefined)
+    let nextUrl = direction < 0
+      ? (mangaDexNavigation?.previousUrl || queryNavigationUrl)
+      : (mangaDexNavigation?.nextUrl || queryNavigationUrl)
+    let selectedChapter: { id: string; chapter: string; title: string } | undefined
+    if (mangaDexChapterList.length > 0) {
+      const currentId = mangaUrl.match(/\/chapter\/([0-9a-f-]{36})/i)?.[1]
+      const currentIndex = mangaDexChapterList.findIndex((chapter) => chapter.id === currentId)
+      const fallbackIndex = currentIndex >= 0 ? currentIndex : mangaDexChapterList.findIndex((chapter) => chapter.chapter === (readerChapter || mangaDexNavigation?.chapter))
+      const targetIndex = direction > 0 ? fallbackIndex - 1 : fallbackIndex + 1
+      selectedChapter = fallbackIndex >= 0 ? mangaDexChapterList[targetIndex] : undefined
+      if (selectedChapter) nextUrl = `https://mangadex.org/chapter/${selectedChapter.id}`
+    }
+    if (!nextUrl) return null
+    const targetChapterNumber = selectedChapter?.chapter || (direction < 0
+      ? (mangaDexNavigation?.previousChapter || previousChapterNumber)
+      : (mangaDexNavigation?.nextChapter || nextChapterNumber))
+    const targetChapterTitle = selectedChapter?.title || (direction < 0
+      ? (mangaDexNavigation?.previousTitle || previousChapterTitle)
+      : (mangaDexNavigation?.nextTitle || nextChapterTitle))
+    return { nextUrl, targetChapterNumber, targetChapterTitle }
+  }
+
+  // Đợt 13: chế độ cuộn, truyện MangaDex. Khi cả chương đã dịch xong và người đọc tới 5 trang cuối,
+  // lấy sẵn danh sách trang chương sau rồi dịch trước PREFETCH_PAGES trang đầu, từng trang một, chỉ khi
+  // hàng đợi đang rảnh. Kết quả nằm trong bộ nhớ trang (components/pageCache.ts) và cache máy chủ, nên bấm
+  // "Chương sau" là trang đầu có bản dịch ngay. Không dịch trước nếu người đọc chưa tới cuối chương (đỡ tốn hạn mức).
+  const PREFETCH_PAGES = 3
+  useEffect(() => {
+    if (readerLayout !== 'strip' || !pageActiveRef.current || autoImageProcessStage !== 'idle') return
+    if (isFetchingUrl || isProcessing || stripBusyRef.current || images.length === 0) return
+    if (webtoonChapter?.kind !== 'mangadex' || stripIndex < images.length - 5) return
+    if (images.some((image) => !attemptedPageIdsRef.current.has(image.id))) return
+    const target = mangaDexTarget(1)
+    if (!target) return
+    let job = prefetchRef.current
+    if (!job || job.url !== target.nextUrl) {
+      job = { url: target.nextUrl, at: 0, data: null, loading: false, next: 0 }
+      prefetchRef.current = job
+    }
+    if (job.next >= PREFETCH_PAGES || job.loading) return
+    const current = job
+    if (!current.data) {
+      current.loading = true
+      fetch('/api/fetch-manga', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: current.url, start: 0, limit: 50 }),
+      })
+        .then((response) => response.json())
+        .then((data) => { current.data = data; current.at = Date.now() })
+        .catch(() => { current.next = PREFETCH_PAGES })
+        .finally(() => { current.loading = false; setStripQueueTick((tick) => tick + 1) })
+      return
+    }
+    const url = current.data.success ? current.data.images?.[current.next] : undefined
+    if (!url) {
+      current.next = PREFETCH_PAGES
+      return
+    }
+    const index = current.next
+    current.next += 1
+    stripBusyRef.current = true
+    console.info('[Readora dịch trước] chương sau, trang', index + 1)
+    void scanWithGGLens(true, { id: `prefetch_${index}_${Date.now()}`, url })
+      .catch((error) => console.warn('[Readora dịch trước] lỗi:', error))
+      .finally(() => {
+        stripBusyRef.current = false
+        setStripQueueTick((tick) => tick + 1)
+      })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- mangaDexTarget đọc state đã có trong danh sách phụ thuộc
+  }, [autoImageProcessStage, images, isFetchingUrl, isProcessing, readerLayout, scanWithGGLens, stripIndex, stripQueueTick, mangaDexNavigation, mangaDexChapterList, mangaUrl])
+
   const navigateWebtoonChapter = async (direction: -1 | 1) => {
     if (!webtoonChapter) return
 
@@ -805,31 +889,12 @@ function ReaderPageContent() {
     }
 
     if (webtoonChapter.kind === 'mangadex') {
-      const queryNavigationUrl = direction < 0
-        ? (previousChapterId ? `https://mangadex.org/chapter/${previousChapterId}` : undefined)
-        : (nextChapterId ? `https://mangadex.org/chapter/${nextChapterId}` : undefined)
-      let nextUrl = direction < 0
-        ? (mangaDexNavigation?.previousUrl || queryNavigationUrl)
-        : (mangaDexNavigation?.nextUrl || queryNavigationUrl)
-      let selectedChapter: { id: string; chapter: string; title: string } | undefined
-      if (mangaDexChapterList.length > 0) {
-        const currentId = mangaUrl.match(/\/chapter\/([0-9a-f-]{36})/i)?.[1]
-        const currentIndex = mangaDexChapterList.findIndex((chapter) => chapter.id === currentId)
-        const fallbackIndex = currentIndex >= 0 ? currentIndex : mangaDexChapterList.findIndex((chapter) => chapter.chapter === (readerChapter || mangaDexNavigation?.chapter))
-        const targetIndex = direction > 0 ? fallbackIndex - 1 : fallbackIndex + 1
-        selectedChapter = fallbackIndex >= 0 ? mangaDexChapterList[targetIndex] : undefined
-        if (selectedChapter) nextUrl = `https://mangadex.org/chapter/${selectedChapter.id}`
-      }
-      if (!nextUrl) {
+      const target = mangaDexTarget(direction)
+      if (!target) {
         showToast(direction < 0 ? 'Đây là chap đầu tiên' : 'Đây là chap cuối cùng', 'info')
         return
       }
-      const targetChapterNumber = selectedChapter?.chapter || (direction < 0
-        ? (mangaDexNavigation?.previousChapter || previousChapterNumber)
-        : (mangaDexNavigation?.nextChapter || nextChapterNumber))
-      const targetChapterTitle = selectedChapter?.title || (direction < 0
-        ? (mangaDexNavigation?.previousTitle || previousChapterTitle)
-        : (mangaDexNavigation?.nextTitle || nextChapterTitle))
+      const { nextUrl, targetChapterNumber, targetChapterTitle } = target
       setMangaDexNavigation((current) => ({ ...current, chapter: targetChapterNumber, title: targetChapterTitle }))
       setMangaUrl(nextUrl)
       const fetchedNavigation = await handleFetchFromUrl(nextUrl, true)

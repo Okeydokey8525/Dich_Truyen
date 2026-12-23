@@ -686,3 +686,11 @@ Lương góp ý (ảnh truyện 4 khung trên Vercel sau 8D): chữ dịch nhỏ
 - Đối chứng: 4-koma 10 ô, webtoon 4/10/5/8 ô như trước; 0 đè, 0 tràn. tsc 0 lỗi; lint không thêm lỗi (route.ts giữ 35).
 - Lưu ý: dùng curl trong Git Bash gửi chữ có dấu bị hỏng mã ("chuy?n"); kiểm tra API tìm kiếm bằng Node fetch.
 - Sao lưu: `C:\LeDucLuong\_Luu_Tru_Ngoai\readora-12-2026-12-23T10-18-08\`.
+
+## 23/12/2026 – Đợt 13 · Dịch trước chương kế tiếp
+
+- `components/pageCache.ts`: bộ nhớ trang trong trình duyệt (Map, tối đa 300 trang, khóa = phiên bản cache + mã trang + ngôn ngữ + truyện + phiên bản bảng thoại). `saveCachedPage` ghi vào đây trước khi gửi máy chủ; `loadCachedPage` đọc ở đây trước khi hỏi /api/page-cache. Có tác dụng cả khi máy chủ không có Redis.
+- `components/ReaderPage.tsx`: tách `mangaDexTarget(direction)` từ `navigateWebtoonChapter`. Effect dịch trước chạy khi: chế độ cuộn, truyện MangaDex, mọi trang của chương đã thử dịch, người đọc ở 5 trang cuối, hàng đợi rảnh. Lấy danh sách trang chương sau (/api/fetch-manga) rồi gọi `scanWithGGLens` cho 3 trang đầu với mã ảnh `prefetch_…`. `handleFetchFromUrl` dùng lại danh sách đã lấy nếu cùng chương và còn dưới 10 phút (link MangaDex@Home có hạn).
+- Đo local (không Redis, kịch bản `nextch.cjs`, truyện 4 khung): chương đầu có bản dịch sau 6,1 s; bấm "Chương sau" → trang 1 có bản dịch sau 0,6 s và không gọi lại /api/fetch-manga. Mở thẳng chương đó trong trình duyệt mới: 7,8 s (con số này có cả thời gian tải trang). KDT trang 1–4 không đổi (8/2/0/4 ô), không dịch trước khi còn xa cuối chương.
+- Chi phí: chỉ dịch trước 3 trang khi người đọc đã tới cuối chương; dùng Google/Gemini như trang thường (tính vào hạn mức `AI_DAILY_LIMIT` nếu bật Gemini).
+- tsc 0 lỗi; lint ReaderPage giữ 13 lỗi cũ. Sao lưu: `C:\LeDucLuong\_Luu_Tru_Ngoai\readora-13-2026-12-23T10-48-28\`.
