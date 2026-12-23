@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import ReadoraHeader from './ReadoraHeaderWithSources'
 import ContinueReading from './ContinueReading'
 import { setFollow, useLibrary } from '@/lib/library'
-import { languageName, statusName, timeAgo } from '@/lib/viLabels'
+import { languageName, statusName, tagName, timeAgo } from '@/lib/viLabels'
 import { GENRES } from '@/lib/genres'
 import { encodeSeeds, seedWeight, type Seed } from '@/lib/recommend'
 
@@ -280,14 +280,15 @@ function PopularNewHero({ items, extra }: { items: MangaCard[]; extra: HeroExtra
   return (
     <div className="popular-new-hero overflow-hidden rounded-2xl border border-line bg-chip text-ink shadow-sm">
       <div className="relative min-h-[320px] overflow-hidden sm:min-h-[340px]">
-        {active.cover && <img src={active.cover} alt="" aria-hidden className="absolute inset-0 h-full w-full scale-110 object-cover opacity-10 blur-2xl" />}
+        {/* Đợt 17: ảnh nền mờ là phần tử LCP trên điện thoại; bản 256 px (~40 KB) thay vì 512 px (~196 KB). */}
+        {active.cover && <img src={active.cover.replace('.512.jpg', '.256.jpg')} alt="" aria-hidden fetchPriority={activeIndex === 0 ? 'high' : 'auto'} className="absolute inset-0 h-full w-full scale-110 object-cover opacity-10 blur-2xl" />}
         <div className="absolute inset-0 bg-gradient-to-r from-chip via-chip/90 to-chip/65" />
         <div className="relative grid min-h-[320px] items-center gap-5 p-5 sm:min-h-[340px] sm:grid-cols-[180px_minmax(0,1fr)] sm:gap-7 sm:p-6 lg:grid-cols-[180px_minmax(0,1fr)_240px]">
           <Link href={`/manga/${active.id}`} className="mx-auto block h-[220px] w-[155px] overflow-hidden rounded-xl border border-line shadow-md sm:h-[270px] sm:w-[190px]"><Cover item={active} priority /></Link>
           <div className="min-w-0">
             <p className="text-xs font-semibold uppercase tracking-[0.28em] text-accent-fg">Truyện mới nổi bật</p>
             <Link href={`/manga/${active.id}`} className="mt-3 block line-clamp-2 text-2xl font-bold leading-tight hover:text-accent-fg sm:text-4xl">{active.title}</Link>
-            <div className="mt-3 flex max-h-14 flex-wrap gap-2 overflow-hidden">{active.tags.slice(0, 5).map((tag) => <span key={tag} className="rounded-md bg-chip px-2.5 py-1 text-xs font-semibold text-ink-2">{tag}</span>)}</div>
+            <div className="mt-3 flex max-h-14 flex-wrap gap-2 overflow-hidden">{active.tags.slice(0, 5).map((tag) => <span key={tag} className="rounded-md bg-chip px-2.5 py-1 text-xs font-semibold text-ink-2">{tagName(tag)}</span>)}</div>
             <p lang={viDescription ? 'vi' : undefined} title={viDescription ? 'Mô tả dịch máy từ MangaDex' : undefined} className="mt-4 line-clamp-3 max-w-2xl text-sm leading-6 text-ink-soft sm:text-base">{viDescription || active.description || 'Khám phá những bộ truyện mới đang được quan tâm trên MangaDex.'}</p>
             <p className="mt-4 text-sm italic text-muted">{active.author || 'MangaDex'}{active.year ? ` · ${active.year}` : ''}</p>
           </div>

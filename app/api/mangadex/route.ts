@@ -654,8 +654,10 @@ export async function GET(request: NextRequest) {
         fetchLatestUpdates(),
       ])
       const complete = popularNew !== null && updates.coversAvailable
+      // Đợt 17: cho CDN trả bản cũ tới 1 ngày trong lúc làm mới ngầm; trước đây quá 35 phút không ai vào
+      // thì người kế tiếp phải chờ MangaDex ~4 s.
       return NextResponse.json({ popularNew, latest: updates.latest, complete }, {
-        headers: complete ? publicCacheHeaders(300) : { 'Cache-Control': 'no-store' },
+        headers: complete ? { 'Cache-Control': 'public, max-age=60, s-maxage=300, stale-while-revalidate=86400' } : { 'Cache-Control': 'no-store' },
       })
     }
     // Đợt 6B: cột Top trên trang chủ (10 truyện mỗi bảng, kèm lượt theo dõi).

@@ -1401,16 +1401,16 @@ function ReaderPageContent() {
                 type="button"
                 aria-pressed={showOriginal}
                 onClick={() => setShowOriginal((value) => !value)}
-                className={`rounded-full px-2.5 py-1 font-semibold ${showOriginal ? 'bg-amber-300 text-black hover:bg-amber-200' : 'bg-white/10 hover:bg-white/20'}`}
+                className={`rounded-full px-2.5 py-1 font-semibold max-sm:min-h-10 max-sm:px-3 ${showOriginal ? 'bg-amber-300 text-black hover:bg-amber-200' : 'bg-white/10 hover:bg-white/20'}`}
               >
                 {showOriginal ? 'Bản dịch' : 'Bản gốc'}
               </button>
               {/* Nút luôn nằm trên màn hình nên mở đúng trang đang đọc (nút ở đầu chương thì phải cuộn lên trang 1). */}
-              <button type="button" onClick={() => switchReaderLayout('page')} className="rounded-full bg-white/10 px-2.5 py-1 font-semibold hover:bg-white/20">
+              <button type="button" onClick={() => switchReaderLayout('page')} className="rounded-full bg-white/10 px-2.5 py-1 font-semibold hover:bg-white/20 max-sm:min-h-10 max-sm:px-3">
                 Sửa trang này
               </button>
-              <button type="button" aria-label="Tùy chọn đọc" title="Tùy chọn đọc" onClick={() => setReaderPrefsOpen(true)} className="rounded-full bg-white/10 p-1.5 hover:bg-white/20">
-                <SlidersHorizontal className="h-3.5 w-3.5" />
+              <button type="button" aria-label="Tùy chọn đọc" title="Tùy chọn đọc" onClick={() => setReaderPrefsOpen(true)} className="flex items-center justify-center rounded-full bg-white/10 p-1.5 hover:bg-white/20 max-sm:h-10 max-sm:w-10">
+                <SlidersHorizontal className="h-3.5 w-3.5 max-sm:h-4 max-sm:w-4" />
               </button>
             </div>
           )}

@@ -80,7 +80,8 @@ function readPrefs(): ReaderPrefs {
   cachedRaw = raw
   try {
     const p = raw ? (JSON.parse(raw) as Partial<ReaderPrefs>) : {}
-    const d = DEFAULT_READER_PREFS
+    // Đợt 17: màn hình điện thoại, chưa chọn cỡ chữ → "Lớn" (trên 390 px chữ dịch trung vị chỉ 12 px).
+    const d = window.innerWidth < 640 ? { ...DEFAULT_READER_PREFS, fontScale: 1.15 } : DEFAULT_READER_PREFS
     cachedValue = {
       width: pick(p.width, WIDTH_OPTIONS.map((o) => o.value), d.width),
       gap: pick(p.gap, GAP_OPTIONS.map((o) => o.value), d.gap),
@@ -97,7 +98,9 @@ function readPrefs(): ReaderPrefs {
 export function setReaderPrefs(patch: Partial<ReaderPrefs> | null) {
   const next = patch ? { ...readPrefs(), ...patch } : DEFAULT_READER_PREFS
   try {
-    window.localStorage.setItem(KEY, JSON.stringify(next))
+    // Đặt lại mặc định = xóa lựa chọn đã lưu, để máy tự dùng mặc định theo màn hình.
+    if (patch) window.localStorage.setItem(KEY, JSON.stringify(next))
+    else window.localStorage.removeItem(KEY)
   } catch {
     // Hết dung lượng hoặc chế độ riêng tư: bỏ qua, tùy chọn chỉ giữ trong phiên này.
     cachedRaw = undefined
