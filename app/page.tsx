@@ -9,11 +9,11 @@ export const metadata: Metadata = { alternates: { canonical: '/' } }
 // Đợt 9A: trang chủ là trang tĩnh. Gọi API trang chủ ngay từ <head> (song song với việc tải JS)
 // thay vì đợi JS chạy xong mới gọi; fetch() trong MangaDexHome dùng lại phản hồi đã tải trước.
 // Đợt 17: ngay khi dữ liệu trang chủ về (dùng lại yêu cầu tải trước ở trên), tải trước ảnh của truyện nổi bật đầu tiên:
-// bản 256 px cho ảnh nền mờ (phần tử LCP) và bản 512 px cho ảnh bìa. Bỏ qua trên trang đọc (?reader=1).
+// bản 512 px cho ảnh bìa, và trên màn ≥ 640 px thêm bản 256 px cho ảnh nền mờ. Bỏ qua trên trang đọc (?reader=1).
 const HERO_PRELOAD_SCRIPT = `(function(){try{if(/[?&]reader=1(&|$)/.test(location.search))return;
 fetch('/api/mangadex?action=home-primary',{mode:'cors',credentials:'same-origin'}).then(function(r){return r.ok?r.json():null}).then(function(d){
 var c=d&&d.popularNew&&d.popularNew[0]&&d.popularNew[0].cover;if(!c)return;
-[[c.replace('.512.jpg','.256.jpg'),'high'],[c,'auto']].forEach(function(x){var l=document.createElement('link');l.rel='preload';l.as='image';l.href=x[0];l.setAttribute('fetchpriority',x[1]);document.head.appendChild(l)})}).catch(function(){})}catch(e){}})()`
+(innerWidth<640?[[c,'high']]:[[c.replace('.512.jpg','.256.jpg'),'high'],[c,'auto']]).forEach(function(x){var l=document.createElement('link');l.rel='preload';l.as='image';l.href=x[0];l.setAttribute('fetchpriority',x[1]);document.head.appendChild(l)})}).catch(function(){})}catch(e){}})()`
 
 // Đợt 17: trang chủ tĩnh làm mới mỗi 5 phút (ISR). Máy chủ lấy dữ liệu từ chính API trang chủ (bản đang chạy của web,
 // CDN đã giữ sẵn) và vẽ sẵn khung "Truyện mới nổi bật" + lưới truyện vào HTML, nên điện thoại thấy nội dung trước khi

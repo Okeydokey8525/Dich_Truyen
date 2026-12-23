@@ -281,8 +281,9 @@ function PopularNewHero({ items, extra }: { items: MangaCard[]; extra: HeroExtra
   return (
     <div className="popular-new-hero overflow-hidden rounded-2xl border border-line bg-chip text-ink shadow-sm">
       <div className="relative min-h-[320px] overflow-hidden sm:min-h-[340px]">
-        {/* Đợt 17: ảnh nền mờ là phần tử LCP trên điện thoại; bản 256 px (~40 KB) thay vì 512 px (~196 KB). */}
-        {active.cover && <img src={active.cover.replace('.512.jpg', '.256.jpg')} alt="" aria-hidden fetchPriority={activeIndex === 0 ? 'high' : 'auto'} className="absolute inset-0 h-full w-full scale-110 object-cover opacity-10 blur-2xl" />}
+        {/* Đợt 17: ảnh nền mờ dùng bản 256 px (~40 KB thay vì ~196 KB) và chỉ hiện từ 640 px: trên điện thoại nó gần như
+            không thấy (độ đậm 10 %) nhưng lại là phần tử LCP, vẽ muộn hơn ảnh bìa và tên truyện. lazy + ẩn = điện thoại không tải. */}
+        {active.cover && <img src={active.cover.replace('.512.jpg', '.256.jpg')} alt="" aria-hidden loading="lazy" className="absolute inset-0 hidden h-full w-full scale-110 object-cover opacity-10 blur-2xl sm:block" />}
         <div className="absolute inset-0 bg-gradient-to-r from-chip via-chip/90 to-chip/65" />
         <div className="relative grid min-h-[320px] items-center gap-5 p-5 sm:min-h-[340px] sm:grid-cols-[180px_minmax(0,1fr)] sm:gap-7 sm:p-6 lg:grid-cols-[180px_minmax(0,1fr)_240px]">
           <Link href={`/manga/${active.id}`} className="mx-auto block h-[220px] w-[155px] overflow-hidden rounded-xl border border-line shadow-md sm:h-[270px] sm:w-[190px]"><Cover item={active} priority /></Link>
