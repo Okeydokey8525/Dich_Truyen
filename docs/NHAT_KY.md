@@ -694,3 +694,11 @@ Lương góp ý (ảnh truyện 4 khung trên Vercel sau 8D): chữ dịch nhỏ
 - Đo local (không Redis, kịch bản `nextch.cjs`, truyện 4 khung): chương đầu có bản dịch sau 6,1 s; bấm "Chương sau" → trang 1 có bản dịch sau 0,6 s và không gọi lại /api/fetch-manga. Mở thẳng chương đó trong trình duyệt mới: 7,8 s (con số này có cả thời gian tải trang). KDT trang 1–4 không đổi (8/2/0/4 ô), không dịch trước khi còn xa cuối chương.
 - Chi phí: chỉ dịch trước 3 trang khi người đọc đã tới cuối chương; dùng Google/Gemini như trang thường (tính vào hạn mức `AI_DAILY_LIMIT` nếu bật Gemini).
 - tsc 0 lỗi; lint ReaderPage giữ 13 lỗi cũ. Sao lưu: `C:\LeDucLuong\_Luu_Tru_Ngoai\readora-13-2026-12-23T10-48-28\`.
+
+## 23/12/2026 – Đợt 14 · Bảng tên riêng theo truyện
+
+- `lib/nameGlossary.ts`: lưu `{ from, to }` theo mã truyện trong localStorage `readora-names-v1` (tối đa 200 dòng/truyện, 60 ký tự/ô), đọc qua `useSeriesNames` (`useSyncExternalStore`, đồng bộ giữa các tab). `applyNames` đổi theo từ trọn vẹn, không phân biệt hoa thường; tên gốc viết hoa thì chỉ đổi chỗ cũng viết hoa ("Tim" không đổi "tim"); tên dài đổi trước. `suggestNames` lấy từ viết hoa chữ đầu (≥ 3 chữ cái Latin, bỏ chữ IN HOA cả từ) có trong cả câu gốc và bản dịch.
+- `ReaderPage`: `namedOverlaysByImage` áp bảng tên lên bản dịch trước khi đưa cho `LongStripReader`, nên bố cục chữ tính lại theo tên mới. Chỉ chế độ cuộn (chế độ trang dùng để sửa bản dịch, giữ nguyên).
+- `ReaderSettingsPanel`: mục "Tên riêng của truyện này" (danh sách, nút xóa, ô thêm, gợi ý "Gặp trong chương").
+- Kiểm tra local (KDT chương 1, `names14.cjs`): đặt "Lunalith → Lunalis" → trang 4 hiện "Nữ thần Lunalis đã đưa ra một lời tiên tri..."; gợi ý ban đầu có "CALMNES", "NODATA" (chữ IN HOA lỗi OCR) nên bỏ từ IN HOA cả từ, còn lại tên thật (Farina, Sheska, Might, Mabel…); bấm xóa → "Lunalith" quay lại ngay.
+- tsc 0 lỗi; lint ReaderPage giữ 13 lỗi cũ, ReaderSettingsPanel và nameGlossary 0. Sao lưu: `C:\LeDucLuong\_Luu_Tru_Ngoai\readora-14-2026-12-23T11-12-43\`.

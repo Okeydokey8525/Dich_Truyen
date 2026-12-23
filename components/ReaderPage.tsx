@@ -1,6 +1,6 @@
 'use client'
 
-import { Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import Image from 'next/image'
@@ -40,6 +40,7 @@ import ReportChapterButton from './ReportChapterDialog'
 import { recordReading } from '@/lib/library'
 import { isLightReaderBackground, readerBackgroundColor, useReaderPrefs } from '@/lib/readerPrefs'
 import ReaderSettingsPanel from '@/components/ReaderSettingsPanel'
+import { applyNames, suggestNames, useSeriesNames } from '@/lib/nameGlossary'
 
 type ReaderLayout = 'strip' | 'page'
 const READER_LAYOUT_KEY = 'readora-reader-layout'
@@ -189,6 +190,19 @@ function ReaderPageContent() {
   const [stripScrollRequest, setStripScrollRequest] = useState<{ index: number; nonce: number; behavior?: ScrollBehavior } | null>(null)
   const [pageStatus, setPageStatus] = useState<Record<string, StripPageStatus>>({})
   const [stripQueueTick, setStripQueueTick] = useState(0)
+  // Đợt 14: tên riêng người đọc đã đổi cho truyện này, áp lên bản dịch khi hiển thị (chế độ cuộn).
+  const seriesNames = useSeriesNames(readerMangaId)
+  const namedOverlaysByImage = useMemo(() => {
+    if (seriesNames.length === 0) return overlaysByImage
+    return Object.fromEntries(Object.entries(overlaysByImage).map(([id, overlays]) => [id, overlays.map((overlay) => {
+      const translatedText = applyNames(overlay.translatedText, seriesNames)
+      return translatedText === overlay.translatedText ? overlay : { ...overlay, translatedText }
+    })])) as typeof overlaysByImage
+  }, [overlaysByImage, seriesNames])
+  const nameSuggestions = useMemo(
+    () => readerPrefsOpen ? suggestNames(Object.values(overlaysByImage).flat(), seriesNames) : [],
+    [overlaysByImage, readerPrefsOpen, seriesNames],
+  )
   // Đợt 13: chương kế tiếp được lấy danh sách trang và dịch trước vài trang đầu.
   const prefetchRef = useRef<{ url: string; at: number; data: { success?: boolean; images?: string[]; chapterNavigation?: unknown } | null; loading: boolean; next: number } | null>(null)
   // Trang đã được đưa vào dịch tự động (dùng chung cho cả hai chế độ) để đổi chế độ
@@ -1401,7 +1415,7 @@ function ReaderPageContent() {
             </div>
           )}
 
-          {readerPrefsOpen && stripReading && <ReaderSettingsPanel prefs={readerPrefs} onClose={() => setReaderPrefsOpen(false)} />}
+          {readerPrefsOpen && stripReading && <ReaderSettingsPanel prefs={readerPrefs} onClose={() => setReaderPrefsOpen(false)} series={readerMangaId} nameSuggestions={nameSuggestions} />}
 
           <div className="hidden">
             <div
@@ -1577,7 +1591,7 @@ function ReaderPageContent() {
                 {readerLayout === 'strip' ? (
                   <LongStripReader
                     images={images}
-                    overlaysByImage={showOriginal ? NO_OVERLAYS_BY_IMAGE : overlaysByImage}
+                    overlaysByImage={showOriginal ? NO_OVERLAYS_BY_IMAGE : namedOverlaysByImage}
                     pageStatus={pageStatus}
                     onVisibleIndexChange={handleStripVisibleIndex}
                     scrollRequest={stripScrollRequest}

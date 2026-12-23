@@ -146,7 +146,11 @@ Xem [kế hoạch và tiêu chí đo](KE_HOACH_DOT_10.md).
 - **12B** [x] Câu tách khung (10F) dùng chung cỡ chữ: `splitGroup` trên overlay và trong cache trang; `computeOverlayStyles` lấy cỡ nhỏ nhất của nhóm. Cache trang lên `pc:v8`.
 - **12C** [x] Trang bìa chương ("CHAPTER N" + dòng tác giả/họa sĩ): chữ Latin trên tranh giữ nguyên, lời thoại trong bong bóng vẫn dịch.
 - **12D** [x] Tìm bằng tiếng Việt có dấu: dịch từ khóa sang tiếng Anh (Redis 90 ngày), bỏ từ nối, tìm theo bản dịch; kết quả khớp từ gốc chỉ giữ khi tên chứa đủ từ khóa.
-- Kế tiếp: Đợt 14 bảng tên riêng theo truyện, Đợt 15 SEO.
+- Kế tiếp: Đợt 15 SEO.
+
+### Đợt 14 – Bảng tên riêng theo truyện
+- [x] Tùy chọn đọc → "Tên riêng của truyện này": cặp "chữ trong bản dịch → đổi thành", lưu trên máy người đọc (localStorage `readora-names-v1`, theo mã truyện), áp khi hiển thị ở chế độ cuộn. Gợi ý tên gặp trong chương (từ viết hoa có trong cả câu gốc và bản dịch). Không ghi lên máy chủ, không đổi cache trang.
+- Để sau: bảng tên chung cho mọi người (cần kiểm duyệt, chống phá) và gửi tên cho Gemini làm gợi ý.
 
 ### Đợt 13 – Dịch trước chương kế tiếp
 - [x] Chế độ cuộn, truyện MangaDex: khi cả chương đã dịch và người đọc tới 5 trang cuối, lấy sẵn danh sách trang chương sau và dịch trước 3 trang đầu (từng trang, chỉ khi hàng đợi rảnh). Bộ nhớ trang trên trình duyệt (300 trang) giữ kết quả, bấm "Chương sau" dùng lại danh sách trang lấy sẵn (< 10 phút). Đo local: trang 1 chương sau có bản dịch sau 0,6 s (mở thẳng không dịch trước: 7,8 s).

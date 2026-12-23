@@ -1,8 +1,9 @@
 'use client'
 
 // Bảng tùy chọn đọc (đợt 5D). Đổi là áp ngay, tự lưu trên máy; chỉ dùng cho chế độ cuộn dọc.
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { X } from 'lucide-react'
+import { setSeriesNames, useSeriesNames } from '@/lib/nameGlossary'
 import {
   BACKGROUND_OPTIONS, FONT_OPTIONS, FONT_SCALE_OPTIONS, GAP_OPTIONS, WIDTH_OPTIONS,
   setReaderPrefs, type ReaderPrefs,
@@ -43,7 +44,57 @@ function Row<T extends string | number>({ label, options, value, onChange, rende
   )
 }
 
-export default function ReaderSettingsPanel({ prefs, onClose }: { prefs: ReaderPrefs; onClose: () => void }) {
+// Đợt 14: bảng tên riêng của truyện đang đọc (lưu trên máy này, áp khi hiển thị bản dịch).
+function SeriesNames({ series, suggestions }: { series: string; suggestions: string[] }) {
+  const entries = useSeriesNames(series)
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState('')
+  const known = new Set(entries.map((entry) => entry.from.toLowerCase()))
+  const add = (event: FormEvent) => {
+    event.preventDefault()
+    if (!from.trim() || !to.trim()) return
+    setSeriesNames(series, [...entries.filter((entry) => entry.from.toLowerCase() !== from.trim().toLowerCase()), { from, to }])
+    setFrom('')
+    setTo('')
+  }
+  const input = 'min-w-0 flex-1 rounded-lg border border-line-strong bg-page px-2.5 py-1.5 text-sm text-ink placeholder:text-muted-2 focus:border-accent focus:outline-none'
+  return (
+    <div>
+      <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-2">Tên riêng của truyện này</p>
+      {entries.length > 0 && (
+        <ul className="mb-2 space-y-1">
+          {entries.map((entry) => (
+            <li key={entry.from} className="flex items-center gap-2 rounded-lg bg-surface-2 px-2.5 py-1.5 text-sm">
+              <span className="min-w-0 flex-1 truncate"><span className="text-muted">{entry.from}</span> → <b>{entry.to}</b></span>
+              <button type="button" aria-label={`Xóa ${entry.from}`} onClick={() => setSeriesNames(series, entries.filter((item) => item !== entry))} className="rounded-full p-1 text-muted hover:bg-chip hover:text-ink">
+                <X className="h-4 w-4" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <form onSubmit={add} className="flex items-center gap-1.5">
+        <input aria-label="Chữ trong bản dịch" placeholder="Chữ trong bản dịch" value={from} onChange={(event) => setFrom(event.target.value)} className={input} />
+        <span className="text-muted">→</span>
+        <input aria-label="Đổi thành" placeholder="Đổi thành" value={to} onChange={(event) => setTo(event.target.value)} className={input} />
+        <button type="submit" disabled={!from.trim() || !to.trim()} className="rounded-lg bg-accent px-3 py-1.5 text-sm font-semibold text-white hover:bg-accent-strong disabled:opacity-40">Thêm</button>
+      </form>
+      {suggestions.filter((word) => !known.has(word.toLowerCase())).length > 0 && (
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          <span className="text-xs text-muted-2">Gặp trong chương:</span>
+          {suggestions.filter((word) => !known.has(word.toLowerCase())).map((word) => (
+            <button key={word} type="button" onClick={() => { setFrom(word); setTo(word) }} className="rounded-full border border-line-strong px-2.5 py-0.5 text-xs font-semibold text-ink-2 hover:border-accent hover:text-accent-fg">
+              {word}
+            </button>
+          ))}
+        </div>
+      )}
+      <p className="mt-1.5 text-xs leading-relaxed text-muted-2">Đổi một lần, mọi chương của truyện này hiển thị theo. Xóa dòng là bản dịch gốc hiện lại.</p>
+    </div>
+  )
+}
+
+export default function ReaderSettingsPanel({ prefs, onClose, series = '', nameSuggestions = [] }: { prefs: ReaderPrefs; onClose: () => void; series?: string; nameSuggestions?: string[] }) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose() }
     window.addEventListener('keydown', onKey)
@@ -83,6 +134,7 @@ export default function ReaderSettingsPanel({ prefs, onClose }: { prefs: ReaderP
             onChange={(font) => setReaderPrefs({ font })}
             renderLabel={(option) => <span style={{ fontFamily: FONT_OPTIONS.find((o) => o.value === option.value)?.family }}>{option.label}</span>}
           />
+          {series && <SeriesNames series={series} suggestions={nameSuggestions} />}
         </div>
         <p className="mt-4 text-xs leading-relaxed text-muted-2">
           Lưu trên máy này, áp cho chế độ cuộn dọc. Chữ lớn vẫn tự thu nhỏ nếu khung thoại không đủ chỗ.
