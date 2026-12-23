@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { ArrowRight, BookOpen, Bookmark, BookmarkCheck, Sparkles, Star, Users } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import ReadoraHeader from './ReadoraHeaderWithSources'
 import ContinueReading from './ContinueReading'
 import { setFollow, useLibrary } from '@/lib/library'
@@ -87,7 +87,7 @@ export function MangaTile({ item, badge, priority = false, showChapter = false, 
         <Link href={`/manga/${item.id}`} aria-label={item.title} prefetch={home ? false : undefined} className="block aspect-[3/4] overflow-hidden rounded-lg bg-line">
           <Cover item={item} priority={priority} home={home} className="transition duration-300 group-hover:scale-105" />
         </Link>
-        {badge && <span className="pointer-events-none absolute left-1.5 top-1.5 rounded-md bg-[#1f2330]/90 px-1.5 py-0.5 text-[11px] font-semibold text-white">{badge}</span>}
+        {badge && <span suppressHydrationWarning className="pointer-events-none absolute left-1.5 top-1.5 rounded-md bg-[#1f2330]/90 px-1.5 py-0.5 text-[11px] font-semibold text-white">{badge}</span>}
         {showChapter && item.language && <span className={`pointer-events-none absolute bottom-1.5 left-1.5 max-w-[calc(100%-12px)] truncate rounded-md px-1.5 py-0.5 text-[11px] font-bold text-white ${isVietnamese ? 'bg-[#0f7a6c]' : 'bg-[#1f2330]/90'}`}>{languageName(item.language)}</span>}
         <FollowButton item={item} />
       </div>
@@ -110,7 +110,7 @@ function ChapterLines({ item, home }: { item: MangaCard; home: boolean }) {
       {(item.recentChapters ?? []).map((chapter) => (
         <li key={chapter.id} className="flex items-baseline justify-between gap-2 text-[12.5px]">
           <Link href={chapterReaderHref({ ...item, chapterId: chapter.id, chapter: chapter.chapter, chapterTitle: '' })} prefetch={home ? false : undefined} className="truncate text-ink-soft hover:text-accent-fg">Chương {chapter.chapter}</Link>
-          <span className="shrink-0 text-[11.5px] italic text-muted-2">{timeAgo(chapter.publishedAt)}</span>
+          <span suppressHydrationWarning className="shrink-0 text-[11.5px] italic text-muted-2">{timeAgo(chapter.publishedAt)}</span>
         </li>
       ))}
     </ul>
@@ -227,6 +227,7 @@ type Recommendation = { key: string; mode: 'personal' | 'trending'; basis?: 'gro
 // Đợt 11A/11B: mô tả tiếng Việt + lượt theo dõi/điểm cho khung nổi bật (tải sau, nhớ 24 giờ trên máy).
 type HeroExtra = { descriptions: Record<string, string>; stats: Record<string, { follows: number | null; rating: number | null }> }
 const HERO_CACHE_KEY = 'readora-hero-extra-v1'
+const subscribeNothing = () => () => {}
 
 export function SectionTitle({ children, href }: { children: ReactNode; href?: string }) {
   return (
@@ -369,14 +370,15 @@ export default function MangaDexHome({ initialPrimary = null }: { initialPrimary
   const [recommendation, setRecommendation] = useState<Recommendation | null>(null)
   const [fetchedHero, setFetchedHero] = useState<{ ids: string; value: HeroExtra } | null>(null)
   const heroIds = primary?.popularNew.slice(0, 10).map((item) => item.id).join(',') ?? ''
-  // heroIds chỉ có sau khi tải dữ liệu trên trình duyệt, nên đọc localStorage ở đây không lệch với HTML máy chủ.
+  // Đợt 17: trang chủ vẽ sẵn ở máy chủ rồi hydrate, nên chỉ đọc localStorage sau khi hydrate xong (tránh lệch HTML).
+  const hydrated = useSyncExternalStore(subscribeNothing, () => true, () => false)
   const savedHero = useMemo(() => {
-    if (!heroIds) return null
+    if (!heroIds || !hydrated) return null
     try {
       const saved = JSON.parse(localStorage.getItem(HERO_CACHE_KEY) || 'null') as { at: number; ids: string; value: HeroExtra } | null
       return saved && saved.ids === heroIds ? saved : null
     } catch { return null }
-  }, [heroIds])
+  }, [heroIds, hydrated])
   const heroExtra = fetchedHero?.ids === heroIds ? fetchedHero.value : savedHero?.value ?? null
 
   useEffect(() => {
@@ -479,7 +481,9 @@ export default function MangaDexHome({ initialPrimary = null }: { initialPrimary
   }, [retry])
 
   // Trang chủ thật đã chạy: bỏ cờ ẩn của trang đọc (khi quay về trang chủ từ trang đọc trong cùng tab).
-  useEffect(() => { document.documentElement.classList.remove('readora-reader-boot') }, [])
+  useEffect(() => {
+    if (!/[?&]reader=1(&|$)/.test(window.location.search)) document.documentElement.classList.remove('readora-reader-boot')
+  }, [])
 
   return (
     <main className="mangadex-home min-h-screen bg-page text-ink">
