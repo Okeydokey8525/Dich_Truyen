@@ -658,3 +658,11 @@ Lương góp ý (ảnh truyện 4 khung trên Vercel sau 8D): chữ dịch nhỏ
 - Lọc: thêm mẫu TL/N, T/N, "Translator's note". Tên truyện: API chi tiết trả `altTitles`, trình đọc nhớ theo mã truyện, bộ lọc chờ tối đa 2,5 s; khớp theo từ hoặc theo từ mang nghĩa (≥ 5 từ, ≥ 60 %) để bắt tên nhóm dịch tự dịch lại.
 - Đo local (Lens + Google thật, không Redis/Gemini): KDT trang 0–9 có 29 ô, 0 đè, 0 tràn; trang ghi công, trang tái bản, "MAGNA FLAME HEXA BLAST", TL/N và dòng tên truyện đều bỏ qua. 4-koma 10 ô, trung vị 19,6 px. Webtoon trang 0–3 có 27 ô, trung vị 45 px, không sót chữ. Còn sót 3 chữ cái dính viền ở 4-koma ("U", "TH", "C") và vài ô ngắn nhỏ (12–13 px).
 - Sao lưu trước khi sửa: `C:\LeDucLuong\_Luu_Tru_Ngoai\readora-10e-2026-12-22T22-06-16\`.
+
+## 23/12/2026 – Đợt 10F · Khung kể chuyện bậc thang
+
+- Lỗi: trang 4 KDT có hai khung chữ nhật chồng nhau (trên lệch phải, dưới lệch trái). Bước gộp 10D thấy hai khối chữ cùng một vùng trắng khép kín nên gộp thành một ô căn giữa; 3 dòng cuối tràn ra phần tranh.
+- Sửa: `groupLensSegmentsStrict` ghi lại chỗ nối nhờ vùng trắng (`blockStarts`). Khi dựng overlay, `splitSteppedBlocks` tách lại nếu hai khối liền nhau đều có ≥ 2 dòng và tâm lệch nhau > 15 % bề rộng khối rộng hơn. Bản dịch cả câu được `splitTranslationByRatio` cắt ở ranh giới từ theo tỉ lệ số chữ gốc (ưu tiên sau dấu câu); mỗi phần là một overlay với khung chữ, mặt nạ xóa và vùng bong bóng riêng, các phần còn lại làm vật cản.
+- Đo local (Lens + Google thật): KDT trang 0–32 không đè, không tràn; tách đúng 2 chỗ (trang 4 khung bậc thang, trang 27 bong bóng có chữ gốc xếp hai khối lệch). Trang 22 (ảnh 3 của 10D, "Might! Cậu cần được chữa lành…") vẫn một ô. 4-koma 10 ô, webtoon 4/10/5/8 ô như 10E.
+- Còn lại: hai phần của một câu có thể khác cỡ chữ (trang 27: 18 và 23 px); ô "Đó là tôi…" trang 1 còn vệt xám rất mờ và chữ hơi nhỏ so với chữ gốc; trang bìa (trang 2) vẫn dịch đoạn giới thiệu đè lên tranh.
+- Sao lưu: `C:\LeDucLuong\_Luu_Tru_Ngoai\readora-10f-2026-12-23T09-06-53\`.

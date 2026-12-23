@@ -203,7 +203,82 @@ type GGScanSegment = {
   textBox?: { x: number; y: number; width: number; height: number };
   textBoxes?: Array<{ x: number; y: number; width: number; height: number }>;
   source_indices: number[];
+  /** Đợt 10F: vị trí trong textBoxes / text nơi một khối chữ mới bắt đầu (nối nhờ cùng vùng trắng). */
+  blockStarts?: Array<{ box: number; char: number }>;
 };
+
+type Rect = { x: number; y: number; width: number; height: number };
+const unionRect = (boxes: Rect[]): Rect => {
+  const left = Math.min(...boxes.map((box) => box.x));
+  const top = Math.min(...boxes.map((box) => box.y));
+  const right = Math.max(...boxes.map((box) => box.x + box.width));
+  const bottom = Math.max(...boxes.map((box) => box.y + box.height));
+  return { x: left, y: top, width: right - left, height: bottom - top };
+};
+
+/**
+ * Đợt 10F: khung kể chuyện bậc thang (hai khung chữ nhật chồng nhau, mỗi khung một khối chữ lệch cột).
+ * 10D gộp hai khối vì cùng một vùng trắng; ở đây tách lại thành các phần nếu hai khối liền nhau đều có
+ * ≥ 2 dòng và tâm lệch nhau > 15 % bề rộng khối rộng hơn (bong bóng thường: các dòng thẳng một cột).
+ */
+function splitSteppedBlocks(segment: GGScanSegment): Array<{ boxes: Rect[]; sourceChars: number }> | null {
+  const boxes = segment.textBoxes;
+  const starts = segment.blockStarts;
+  if (!boxes?.length || !starts?.length) return null;
+  const cuts = [{ box: 0, char: 0 }, ...starts, { box: boxes.length, char: segment.text.length }];
+  let blocks = cuts.slice(0, -1).map((cut, i) => ({
+    boxes: boxes.slice(cut.box, cuts[i + 1].box),
+    sourceChars: Math.max(1, cuts[i + 1].char - cut.char),
+  })).filter((block) => block.boxes.length > 0);
+  const stepped = (a: Rect[], b: Rect[]) => {
+    if (a.length < 2 || b.length < 2) return false;
+    const ra = unionRect(a);
+    const rb = unionRect(b);
+    const shift = Math.abs(ra.x + ra.width / 2 - (rb.x + rb.width / 2));
+    return shift > Math.max(ra.width, rb.width) * 0.15;
+  };
+  // Gộp lại các khối liền nhau không lệch cột.
+  const merged: typeof blocks = [];
+  for (const block of blocks) {
+    const last = merged[merged.length - 1];
+    if (last && !stepped(last.boxes, block.boxes)) {
+      last.boxes = [...last.boxes, ...block.boxes];
+      last.sourceChars += block.sourceChars;
+    } else merged.push({ ...block });
+  }
+  blocks = merged;
+  return blocks.length > 1 ? blocks : null;
+}
+
+/** Cắt bản dịch thành các phần theo tỉ lệ số chữ gốc, ưu tiên cắt sau dấu câu. */
+function splitTranslationByRatio(text: string, weights: number[]): string[] | null {
+  const words = text.split(/\s+/).filter(Boolean);
+  if (words.length < weights.length) return null;
+  const total = weights.reduce((sum, weight) => sum + weight, 0);
+  const ends: number[] = [];
+  let length = 0;
+  for (const word of words) { length += word.length + 1; ends.push(length); }
+  const pieces: string[] = [];
+  let from = 0;
+  let cumulative = 0;
+  for (let part = 0; part < weights.length - 1; part += 1) {
+    cumulative += weights[part];
+    const target = (cumulative / total) * length;
+    let best = -1;
+    let bestScore = Infinity;
+    // Mỗi phần còn lại cần ít nhất một từ.
+    for (let cut = from; cut < words.length - (weights.length - 1 - part); cut += 1) {
+      const punctuation = /[.,!?…;:]["”’)]*$/u.test(words[cut]) ? length * 0.12 : 0;
+      const score = Math.abs(ends[cut] - target) - punctuation;
+      if (score < bestScore) { bestScore = score; best = cut; }
+    }
+    if (best < from) return null;
+    pieces.push(words.slice(from, best + 1).join(' '));
+    from = best + 1;
+  }
+  pieces.push(words.slice(from).join(' '));
+  return pieces.every(Boolean) ? pieces : null;
+}
 
 export default function useMangaTranslator() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -2790,15 +2865,15 @@ export default function useMangaTranslator() {
                   horizontalGap <= 16 &&
                   centerDistance <= Math.max(18, Math.min(previous.width, segment.box.width) * 0.6)
                 ));
-              if (sameVerticalBubble) return { group, gap, centerDistance };
+              if (sameVerticalBubble) return { group, gap, centerDistance, closed: false };
               if (segment.box.y < previousBottom || gap > maxGap * 2 ||
                   mergedWidth > maxSourceWidth * 2 || horizontalGap > maxGap ||
                   (group.sourceLanguage && segment.sourceLanguage && group.sourceLanguage !== segment.sourceLanguage)) return null;
               return sharesClosedBubble(image, sourceWidth, sourceHeight, previous, segment.box)
-                ? { group, gap, centerDistance }
+                ? { group, gap, centerDistance, closed: true }
                 : null;
             })
-            .filter((item): item is { group: GGScanSegment; gap: number; centerDistance: number } => Boolean(item))
+            .filter((item): item is { group: GGScanSegment; gap: number; centerDistance: number; closed: boolean } => Boolean(item))
             .sort((a, b) => a.gap - b.gap || a.centerDistance - b.centerDistance)[0];
 
           if (!candidate) {
@@ -2821,6 +2896,9 @@ export default function useMangaTranslator() {
           });
           if (duplicate) continue;
 
+          if (candidate.closed) {
+            group.blockStarts = [...(group.blockStarts ?? []), { box: group.textBoxes?.length ?? 1, char: group.text.length + 1 }];
+          }
           group.text = removeRepeatedPhrases(
             /-$/.test(group.text) ? `${group.text.slice(0, -1)}${segment.text}` : `${group.text} ${segment.text}`,
           );
@@ -3152,18 +3230,32 @@ export default function useMangaTranslator() {
             "google",
             { googleWebOnly: true, imageTranslation: true },
           );
-          const translatedText = targetLanguage === 'vi' ? normalizeDialogueQuotes(rawTranslation) : rawTranslation;
-          if (isUntranslated(segment.text, translatedText, targetLanguage)) {
+          const fullTranslation = targetLanguage === 'vi' ? normalizeDialogueQuotes(rawTranslation) : rawTranslation;
+          if (isUntranslated(segment.text, fullTranslation, targetLanguage)) {
             // Google trả lại nguyên văn hoặc chỉ phiên âm (tên riêng, logo): giữ chữ gốc.
             translationAudit.push({
               page: translateImage.id,
               bubble: `${index + 1}/${segments.length}`,
               sourceText: segment.text,
-              translatedText,
+              translatedText: fullTranslation,
               status: 'skipped-untranslated',
             });
             return;
           }
+          const wholeSegment = segment;
+          const steppedBlocks = splitSteppedBlocks(wholeSegment);
+          const steppedTexts = steppedBlocks && splitTranslationByRatio(fullTranslation, steppedBlocks.map((block) => block.sourceChars));
+          const pieces = steppedBlocks && steppedTexts
+            ? steppedBlocks.map((block, part) => {
+              const box = unionRect(block.boxes);
+              return { segment: { ...wholeSegment, box, textBox: box, textBoxes: block.boxes, blockStarts: undefined }, translatedText: steppedTexts[part] };
+            })
+            : [{ segment: wholeSegment, translatedText: fullTranslation }];
+          if (pieces.length > 1 && process.env.NODE_ENV !== 'production') {
+            console.info('[Readora khung bậc thang]', JSON.stringify(pieces.map((piece) => piece.translatedText)));
+          }
+          for (const piece of pieces) {
+          const { segment, translatedText } = piece;
           const sourceWidth =targetElement?.naturalWidth || imageRef.current?.naturalWidth || imageSize.width;
           const sourceHeight = targetElement?.naturalHeight || imageRef.current?.naturalHeight || imageSize.height;
           // Dùng union nhỏ nhất của các bbox chữ OCR gốc. `segment.textBox`
@@ -3271,7 +3363,10 @@ export default function useMangaTranslator() {
               // Tìm vùng an toàn trong bong bóng. Nếu thiếu căn cứ, chỉ xếp trong khung chữ gốc.
               const bubbleBox = findBubbleInterior(
                 sourceImage, segment.textBox ?? segment.box, sourceWidth, sourceHeight, translatedText,
-                segments.filter((other) => other !== segment).map((other) => other.textBox ?? other.box),
+                [
+                  ...segments.filter((other) => other !== wholeSegment).map((other) => other.textBox ?? other.box),
+                  ...pieces.filter((other) => other !== piece).map((other) => other.segment.box),
+                ],
                 segment.textBoxes,
               );
               // Chỉ vá các nét nhận diện được (Đợt 10E: trong bong bóng khép kín thì xóa sạch vùng chữ).
@@ -3298,13 +3393,14 @@ export default function useMangaTranslator() {
             ],
           }));
           createdOverlays.push(nextOverlay);
+          }
           translationAudit.push({
             page: translateImage.id,
             bubble: `${index + 1}/${segments.length}`,
             sourceLanguage: sourceLanguageForSegment,
             targetLanguage,
             sourceText: segment.text,
-            translatedText,
+            translatedText: fullTranslation,
             box: segment.box,
             status: 'ok',
           });
@@ -3312,7 +3408,7 @@ export default function useMangaTranslator() {
             page: translateImage.id,
             bubble: `${index + 1}/${segments.length}`,
             sourceText: segment.text,
-            translatedText,
+            translatedText: fullTranslation,
           });
           translatedCount += 1;
         } catch (error) {
