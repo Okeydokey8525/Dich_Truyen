@@ -11,7 +11,7 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params
   const genre = genreBySlug(slug)
-  return genre ? { title: `Truyện ${genre.name} | Readora`, description: `Đọc và dịch truyện ${genre.name} (manga, manhwa, manhua) trên Readora.` } : {}
+  return genre ? { title: `Truyện ${genre.name}`, description: `Đọc và dịch truyện ${genre.name} (manga, manhwa, manhua) sang tiếng Việt trên Readora.`, alternates: { canonical: `/the-loai/${slug}` } } : {}
 }
 
 export default async function Page({ params }: { params: Promise<{ slug: string }> }) {

@@ -4,11 +4,24 @@ import type { Metadata } from 'next'
 import { Suspense, type ReactNode } from 'react'
 import AnalyticsTracker from '@/components/AnalyticsTracker'
 import { THEME_INIT_SCRIPT } from '@/lib/themeScript'
+import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from '@/lib/site'
 
+// Đợt 15: tiêu đề/mô tả tiếng Việt, mẫu tiêu đề "… | Readora" cho các trang con, Open Graph mặc định.
 export const metadata: Metadata = {
-  title: 'Readora | Translate Manga, Manhwa, and Manhua Images',
-  description:
-    'Readora helps you translate manga, manhwa, and manhua from images with a simple online reader and editor.',
+  metadataBase: new URL(SITE_URL),
+  title: { default: 'Readora – Đọc và dịch truyện tranh sang tiếng Việt', template: '%s | Readora' },
+  description: SITE_DESCRIPTION,
+  applicationName: SITE_NAME,
+  keywords: ['đọc truyện tranh', 'dịch manga', 'manga tiếng Việt', 'manhwa', 'manhua', 'dịch truyện tranh tự động'],
+  openGraph: {
+    type: 'website',
+    siteName: SITE_NAME,
+    locale: 'vi_VN',
+    title: 'Readora – Đọc và dịch truyện tranh sang tiếng Việt',
+    description: SITE_DESCRIPTION,
+    images: [{ url: '/upload/logo.png', alt: SITE_NAME }],
+  },
+  twitter: { card: 'summary' },
   icons: {
     icon: [
       { url: '/upload/logo.png?v=2', type: 'image/png' },

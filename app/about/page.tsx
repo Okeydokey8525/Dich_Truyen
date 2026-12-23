@@ -1,5 +1,8 @@
+import type { Metadata } from 'next'
 import { ExternalLink, Mail, MessageCircle } from 'lucide-react'
 import ReadoraHeader from '@/components/ReadoraHeaderWithSources'
+
+export const metadata: Metadata = { title: 'Giới thiệu', description: 'Giới thiệu Readora, web đọc và dịch truyện tranh sang tiếng Việt.' }
 
 export default function AboutPage() {
   return (

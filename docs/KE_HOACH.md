@@ -146,7 +146,14 @@ Xem [kế hoạch và tiêu chí đo](KE_HOACH_DOT_10.md).
 - **12B** [x] Câu tách khung (10F) dùng chung cỡ chữ: `splitGroup` trên overlay và trong cache trang; `computeOverlayStyles` lấy cỡ nhỏ nhất của nhóm. Cache trang lên `pc:v8`.
 - **12C** [x] Trang bìa chương ("CHAPTER N" + dòng tác giả/họa sĩ): chữ Latin trên tranh giữ nguyên, lời thoại trong bong bóng vẫn dịch.
 - **12D** [x] Tìm bằng tiếng Việt có dấu: dịch từ khóa sang tiếng Anh (Redis 90 ngày), bỏ từ nối, tìm theo bản dịch; kết quả khớp từ gốc chỉ giữ khi tên chứa đủ từ khóa.
-- Kế tiếp: Đợt 15 SEO.
+- Kế tiếp: chờ Thành gộp và triển khai readora.click; sau đó gửi sitemap lên Google Search Console.
+
+### Đợt 15 – SEO
+- [x] Tên miền chính `lib/site.ts` (`NEXT_PUBLIC_SITE_URL`, mặc định https://www.readora.click); robots.txt và sitemap.xml trước đây còn trỏ về readora.ddns.net.
+- [x] Tiêu đề/mô tả tiếng Việt, mẫu "… | Readora", Open Graph mặc định, canonical cho trang chủ (gồm cả trang đọc ?reader=1), thể loại, danh mục, tìm kiếm.
+- [x] Trang truyện /manga/[id]: phần server mới lấy tên, mô tả tiếng Việt, ảnh bìa từ MangaDex (lưu 1 ngày) cho `<title>`, `<meta>`, Open Graph và JSON-LD `ComicSeries`; truyện 18+ gắn noindex.
+- [x] sitemap.xml: 60 trang tĩnh/danh mục/thể loại + 300 truyện theo dõi nhiều nhất (bỏ 18+), làm mới mỗi ngày.
+- [x] robots.txt chặn /api/ (trừ ảnh bìa), trang đọc `/*reader=1` (bot chạy JS sẽ tốn lượt OCR + dịch) và /tu-truyen.
 
 ### Đợt 14 – Bảng tên riêng theo truyện
 - [x] Tùy chọn đọc → "Tên riêng của truyện này": cặp "chữ trong bản dịch → đổi thành", lưu trên máy người đọc (localStorage `readora-names-v1`, theo mã truyện), áp khi hiển thị ở chế độ cuộn. Gợi ý tên gặp trong chương (từ viết hoa có trong cả câu gốc và bản dịch). Không ghi lên máy chủ, không đổi cache trang.

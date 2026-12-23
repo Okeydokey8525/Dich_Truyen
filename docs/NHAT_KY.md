@@ -702,3 +702,12 @@ Lương góp ý (ảnh truyện 4 khung trên Vercel sau 8D): chữ dịch nhỏ
 - `ReaderSettingsPanel`: mục "Tên riêng của truyện này" (danh sách, nút xóa, ô thêm, gợi ý "Gặp trong chương").
 - Kiểm tra local (KDT chương 1, `names14.cjs`): đặt "Lunalith → Lunalis" → trang 4 hiện "Nữ thần Lunalis đã đưa ra một lời tiên tri..."; gợi ý ban đầu có "CALMNES", "NODATA" (chữ IN HOA lỗi OCR) nên bỏ từ IN HOA cả từ, còn lại tên thật (Farina, Sheska, Might, Mabel…); bấm xóa → "Lunalith" quay lại ngay.
 - tsc 0 lỗi; lint ReaderPage giữ 13 lỗi cũ, ReaderSettingsPanel và nameGlossary 0. Sao lưu: `C:\LeDucLuong\_Luu_Tru_Ngoai\readora-14-2026-12-23T11-12-43\`.
+
+## 23/12/2026 – Đợt 15 · SEO
+
+- Rà soát: robots.txt và sitemap.xml còn trỏ `readora.ddns.net`; sitemap chỉ có trang chủ; tiêu đề chung là tiếng Anh; trang truyện là client component nên HTML chỉ có "Đang tải...", không có tiêu đề hay mô tả riêng.
+- Sửa: `lib/site.ts`, `lib/categories.ts` (tách danh mục khỏi client component), `lib/mangaSeo.ts` (MangaDex `/manga/{id}`, `next.revalidate` 1 ngày, mô tả tiếng Việt qua `translateDescriptions` chờ tối đa 1,5 s, có `description.vi` thì dùng luôn). `app/manga/[id]/page.tsx` thành phần server (metadata + JSON-LD trong Suspense), giao diện cũ chuyển sang `MangaDetailClient.tsx` nhận `id`. Layout metadata cho /search, /tu-truyen (noindex), /support; metadata cho /about, /sources, /privacy.
+- Đo local (`seo15.cjs`): 9 trang đều có tiêu đề tiếng Việt và canonical về readora.click; sitemap 360 URL (300 truyện); robots.txt đúng. Trang truyện: lần đầu chờ MangaDex xong mới gửi HTML (~1–1,9 s); đưa JSON-LD vào Suspense thì byte đầu còn 66–158 ms, phần thẻ đến sau. Tên dài (KDT, 140 ký tự) cắt còn ≤ 60 ký tự cho `<title>`.
+- Next 16 "stream" metadata: trình duyệt và Googlebot nhận `<title>` ở cuối HTML (Google chạy JS nên đọc được); Facebook, Twitter, Bing nhận trong `<head>` (đã kiểm tra bằng User-Agent của từng bot).
+- Bản thử dich-truyen-nu.vercel.app cũng có canonical trỏ về readora.click, nên Google không coi là nội dung trùng.
+- tsc 0 lỗi; lint các file mới 0 lỗi, MangaDexCategoryPage giữ 2 lỗi cũ. Sao lưu: `C:\LeDucLuong\_Luu_Tru_Ngoai\readora-15b-…\` (thư mục `readora-15-…` đầu tiên bị lỗi tên, có GHI_CHU.txt).

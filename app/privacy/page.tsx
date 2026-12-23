@@ -1,3 +1,6 @@
+import type { Metadata } from 'next'
+export const metadata: Metadata = { title: 'Chính sách riêng tư', description: 'Readora thu thập và dùng dữ liệu của bạn như thế nào.' }
+
 export default function PrivacyPage() {
   return (
     <main className="min-h-screen bg-page px-6 py-16 text-ink">

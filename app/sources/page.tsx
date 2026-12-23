@@ -1,3 +1,4 @@
+import type { Metadata } from 'next'
 import { ExternalLink } from 'lucide-react'
 import ReadoraHeader from '@/components/ReadoraHeaderWithSources'
 
@@ -5,6 +6,8 @@ const sources = [
   { name: 'MangaDex', domain: 'mangadex.org', url: 'https://mangadex.org/', description: 'Nguồn dữ liệu truyện, chapter và ảnh truyện chính của Readora.' },
   { name: 'Rawkuma', domain: 'rawkuma.net', url: 'https://rawkuma.net/', description: 'Nguồn tìm kiếm và đọc truyện bổ sung được Readora hỗ trợ.' },
 ]
+
+export const metadata: Metadata = { title: 'Nguồn truyện', description: 'Các nguồn truyện Readora đang hỗ trợ đọc và dịch sang tiếng Việt.' }
 
 export default function SourcesPage() {
   return (
