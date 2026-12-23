@@ -14,7 +14,7 @@ export type CachedOverlay = Rect & {
 };
 export type CachedPage = { width: number; height: number; overlays: CachedOverlay[] };
 
-export const PAGE_CACHE_VERSION = "v6";
+export const PAGE_CACHE_VERSION = "v7";
 
 const RAWKUMA_HOSTS = new Set(["cdn.rawkuma.com", "rawkuma.net", "www.rawkuma.net"]);
 

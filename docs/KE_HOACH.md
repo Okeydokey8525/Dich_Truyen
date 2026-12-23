@@ -132,7 +132,7 @@ Xem [kế hoạch và tiêu chí đo](KE_HOACH_DOT_10.md).
 - **10C** [x] Đo và xếp từng dòng trong vùng an toàn của bong bóng. Chặn tràn ở bong bóng răng cưa, hỗ trợ quầng trắng mờ và thu chữ trong khung OCR khi chưa đủ căn cứ đo được mép. Đã kiểm tra local trên ảnh 2, 5 và 6.
 - **10D** [x] Gộp các dòng có cùng vùng trong bong bóng. Đã kiểm tra ảnh 3 và dùng vai người nói và người nghe theo từng bong bóng, đồng thời chỉnh khoảng trắng trong dấu ngoặc kép. Cache dùng `pc:v6` và `tp:v3`.
 - **10E** [x] Sửa lùi sau khi đo 10 trên bản thử: bubbleFit tìm lại được bong bóng chữ đậm (4-koma 9/11 ô, trước 3/11), cỡ chữ có sàn ~9 px và chọn hình bong bóng hoặc khung chữ nhật cho chữ to hơn (4-koma trung vị 16,3 → 19,6 px), xóa chữ trong bong bóng theo màu bong bóng, bỏ ghi chú TL/N và dòng tên truyện (kể cả tên nhóm dịch tự dịch lại). Không đổi khóa cache.
-- **10F** [x] Khung kể chuyện bậc thang (hai khung chữ nhật chồng nhau, mỗi khung một khối chữ lệch cột): vẫn dịch nguyên câu, rồi cắt bản dịch theo tỉ lệ chữ gốc và đặt mỗi phần vào đúng khối của nó. Trang 4 KDT hết tràn chữ, cỡ chữ 21,5 → 24–26 px.
+- **10F** [x] Khung kể chuyện bậc thang (hai khung chữ nhật chồng nhau, mỗi khung một khối chữ lệch cột): vẫn dịch nguyên câu, rồi cắt bản dịch theo tỉ lệ chữ gốc và đặt mỗi phần vào đúng khối của nó. Trang 4 KDT hết tràn chữ, cỡ chữ 21,5 → 24–26 px. Cache trang lên `pc:v7` (bản dịch `tp:v3` giữ nguyên nên không tốn thêm lượt dịch).
 
 ### Đợt 6 – Máy xử lý việc nặng (chỉ khi số đo cho thấy cần)
 Oracle Always Free hoặc VPS, hàng đợi cho Chrome ẩn / OCR / model; Vercel vẫn lo phần web.
