@@ -220,6 +220,11 @@ select {
 }
 
 /* Keep the first section title above the decorative hero background. */
+/* Đợt 17: trang đọc mở thẳng từ link dùng chung HTML tĩnh của trang chủ; ẩn trang chủ vẽ sẵn trong lúc tải JS. */
+.readora-reader-boot .mangadex-home {
+  display: none;
+}
+
 .mangadex-home #latest {
   position: relative;
   z-index: 10;

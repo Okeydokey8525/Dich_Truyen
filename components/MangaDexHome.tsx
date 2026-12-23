@@ -13,7 +13,7 @@ import { encodeSeeds, seedWeight, type Seed } from '@/lib/recommend'
 export type RecentChapter = { id: string; chapter: string; publishedAt: string | null; language: string | null }
 export type MangaCard = { id: string; chapterId?: string; title: string; description: string; cover: string | null; tags: string[]; year: number | null; status?: string | null; chapter?: string; chapterTitle?: string; group?: string; publishedAt?: string | null; author?: string; language?: string | null; recentChapters?: RecentChapter[]; follows?: number | null; rating?: number | null; reason?: string | null }
 type TopLists = { week: MangaCard[]; month: MangaCard[]; all: MangaCard[] }
-type HomePrimary = { popularNew: MangaCard[]; latest: MangaCard[] }
+export type HomePrimary = { popularNew: MangaCard[]; latest: MangaCard[] }
 type HomeExtra = { recommended: MangaCard[]; recentlyAdded: MangaCard[]; top: TopLists }
 
 const emptyTop: TopLists = { week: [], month: [], all: [] }
@@ -356,12 +356,13 @@ const writeHomeCache = (value: HomeCache) => {
 const GRID = 'grid grid-cols-2 gap-x-3.5 gap-y-5 sm:grid-cols-3 md:grid-cols-5 [&>*:nth-child(15)]:max-sm:hidden'
 const HOME_GRID_COUNT = 15
 
-export default function MangaDexHome() {
-  const [primary, setPrimary] = useState<HomePrimary | null>(null)
+export default function MangaDexHome({ initialPrimary = null }: { initialPrimary?: HomePrimary | null }) {
+  // Đợt 17: dữ liệu máy chủ vẽ sẵn (≤ 5 phút) dùng ngay; vẫn tải bản mới ở dưới.
+  const [primary, setPrimary] = useState<HomePrimary | null>(initialPrimary)
   const [extra, setExtra] = useState<HomeExtra | undefined>()
   const [extraLoading, setExtraLoading] = useState(true)
   const [recentChapters, setRecentChapters] = useState<Record<string, RecentChapter[]>>({})
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(!initialPrimary)
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
   const seeds = useRecommendSeeds()
@@ -417,10 +418,11 @@ export default function MangaDexHome() {
     const load = async () => {
       const cached = readHomeCache()
       if (cached) {
-        setPrimary(cached.primary)
+        // Dữ liệu máy chủ mới hơn bản nhớ trên máy: chỉ lấy phần phụ (xếp hạng, đề xuất) từ bản nhớ.
+        if (!initialPrimary) setPrimary(cached.primary)
         setExtra(cached.extra)
       }
-      setLoading(!cached)
+      setLoading(!cached && !initialPrimary)
       setError('')
       setExtraLoading(true)
       let snapshot = cached
@@ -472,7 +474,12 @@ export default function MangaDexHome() {
     }
     void load()
     return () => controller.abort()
+    // initialPrimary chỉ dùng lúc mở trang; đổi retry mới tải lại.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [retry])
+
+  // Trang chủ thật đã chạy: bỏ cờ ẩn của trang đọc (khi quay về trang chủ từ trang đọc trong cùng tab).
+  useEffect(() => { document.documentElement.classList.remove('readora-reader-boot') }, [])
 
   return (
     <main className="mangadex-home min-h-screen bg-page text-ink">
