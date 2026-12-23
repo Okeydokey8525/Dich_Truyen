@@ -111,7 +111,7 @@ export default function MangaDetailPage({ params }: { params: Promise<{ id: stri
             </p>}
           </div>
           <div className="sm:col-span-2">
-            <MangaDescription text={manga.description} />
+            <MangaDescription text={manga.description} mangaId={manga.id} />
             <p className="mt-5 text-sm text-muted">{statusName(manga.status)}{manga.year ? ` · năm ${manga.year}` : ''} · {chapterCount} chương</p>
           </div>
         </section>

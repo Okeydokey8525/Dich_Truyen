@@ -11,10 +11,11 @@ export type CachedOverlay = Rect & {
   backgroundTone?: "light" | "dark";
   textBox?: Rect;
   textBoxes?: Rect[];
+  splitGroup?: string;
 };
 export type CachedPage = { width: number; height: number; overlays: CachedOverlay[] };
 
-export const PAGE_CACHE_VERSION = "v7";
+export const PAGE_CACHE_VERSION = "v8";
 
 const RAWKUMA_HOSTS = new Set(["cdn.rawkuma.com", "rawkuma.net", "www.rawkuma.net"]);
 

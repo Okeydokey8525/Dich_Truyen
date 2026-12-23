@@ -1,7 +1,7 @@
 'use client'
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { computeOverlayStyle, computePatchStyle, overlayLines, type Size } from '@/components/overlayLayout'
+import { computeOverlayStyles, computePatchStyle, overlayLines, type Size } from '@/components/overlayLayout'
 import { computeOverlayPaint } from '@/components/overlayPaint'
 import type { TranslationOverlay, UploadedImage } from '@/components/types'
 import { DEFAULT_READER_PREFS, readerFontFamily, readerFontWeight, readerMaxWidth, type ReaderPrefs } from '@/lib/readerPrefs'
@@ -70,11 +70,14 @@ const StripPage = memo(function StripPage({ image, index, overlays, status, eage
   }, [rememberNaturalSize])
 
   const overlayStyles = useMemo(
-    () => overlays.map((overlay) => ({
-      overlay,
-      style: computeOverlayStyle(overlay, naturalSize, displaySize, { fontFamily, fontScale, fontWeight, fitBubble: true }),
-      patchStyle: computePatchStyle(overlay, naturalSize, displaySize),
-    })),
+    () => {
+      const styles = computeOverlayStyles(overlays, naturalSize, displaySize, { fontFamily, fontScale, fontWeight, fitBubble: true })
+      return overlays.map((overlay, index) => ({
+        overlay,
+        style: styles[index],
+        patchStyle: computePatchStyle(overlay, naturalSize, displaySize),
+      }))
+    },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- fontEpoch chỉ để tính lại khi phông tải xong
     [overlays, naturalSize, displaySize, fontFamily, fontScale, fontWeight, fontEpoch],
   )

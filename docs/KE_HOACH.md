@@ -141,6 +141,13 @@ Xem [kế hoạch và tiêu chí đo](KE_HOACH_DOT_10.md).
 - **11D** [x] Không cần sửa: MangaDex đã xếp "đánh giá" theo điểm Bayes và web hiển thị điểm Bayes (đã đối chiếu 15 truyện đầu bảng).
 - **11E** [x] Trang Giới thiệu: "Redora" → "Readora" (6 chỗ).
 
+### Đợt 12 – Việc nhỏ sau Đợt 11
+- **12A** [x] Trang chi tiết truyện: mô tả tiếng Việt (`action=vi-description`, ~1500 ký tự, giữ đoạn, Redis 30 ngày, CDN 1 ngày), nút Tiếng Việt / Bản gốc.
+- **12B** [x] Câu tách khung (10F) dùng chung cỡ chữ: `splitGroup` trên overlay và trong cache trang; `computeOverlayStyles` lấy cỡ nhỏ nhất của nhóm. Cache trang lên `pc:v8`.
+- **12C** [x] Trang bìa chương ("CHAPTER N" + dòng tác giả/họa sĩ): chữ Latin trên tranh giữ nguyên, lời thoại trong bong bóng vẫn dịch.
+- **12D** [x] Tìm bằng tiếng Việt có dấu: dịch từ khóa sang tiếng Anh (Redis 90 ngày), bỏ từ nối, tìm theo bản dịch; kết quả khớp từ gốc chỉ giữ khi tên chứa đủ từ khóa.
+- Kế tiếp: Đợt 13 dịch trước chương kế tiếp, Đợt 14 bảng tên riêng theo truyện, Đợt 15 SEO.
+
 ### Đợt 6 – Máy xử lý việc nặng (chỉ khi số đo cho thấy cần)
 Oracle Always Free hoặc VPS, hàng đợi cho Chrome ẩn / OCR / model; Vercel vẫn lo phần web.
 Không dùng Codespaces hay nhiều tài khoản Vercel free làm server (hết quota nhanh, dễ vi phạm điều khoản).

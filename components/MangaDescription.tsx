@@ -1,6 +1,6 @@
 'use client'
 
-import { Fragment, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useState, type ReactNode } from 'react'
 
 // Mô tả truyện MangaDex viết bằng markdown (**đậm**, [chữ](link), ---, gạch đầu dòng).
 // Hiện thành chữ bình thường + link bấm được; chỉ nhận link http(s). Mô tả dài thì thu gọn (đợt 5A).
@@ -29,16 +29,40 @@ function renderInline(line: string): ReactNode[] {
   return parts
 }
 
-export default function MangaDescription({ text }: { text?: string | null }) {
+// Đợt 12A: bản tiếng Việt (dịch máy ở máy chủ, nhớ 30 ngày) tải sau; người đọc chuyển qua lại với bản gốc.
+function useVietnameseDescription(mangaId: string | undefined, hasText: boolean) {
+  const [result, setResult] = useState<{ id: string; text: string | null } | null>(null)
+  useEffect(() => {
+    if (!mangaId || !hasText || !/^[0-9a-f-]{36}$/i.test(mangaId)) return
+    const controller = new AbortController()
+    fetch(`/api/mangadex?action=vi-description&id=${mangaId}`, { signal: controller.signal, priority: 'low' })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((value) => { if (!controller.signal.aborted) setResult({ id: mangaId, text: typeof value?.description === 'string' ? value.description : null }) })
+      .catch(() => undefined)
+    return () => controller.abort()
+  }, [mangaId, hasText])
+  return result && result.id === mangaId ? result.text : null
+}
+
+export default function MangaDescription({ text, mangaId }: { text?: string | null; mangaId?: string }) {
   const [expanded, setExpanded] = useState(false)
-  const value = (text ?? '').trim()
-  if (!value) return <p className="text-[15px] leading-7 text-ink-soft">Chưa có mô tả cho truyện này.</p>
+  const [showOriginal, setShowOriginal] = useState(false)
+  const original = (text ?? '').trim()
+  const vietnamese = useVietnameseDescription(mangaId, original.length > 0)
+  const value = vietnamese && !showOriginal ? vietnamese : original
+  if (!original) return <p className="text-[15px] leading-7 text-ink-soft">Chưa có mô tả cho truyện này.</p>
 
   const long = value.length > COLLAPSE_AFTER
   const lines = value.split(/\r?\n/)
   return (
     <div className="max-w-5xl text-[15px] leading-7 text-ink-soft">
-      <div className={long && !expanded ? 'relative max-h-44 overflow-hidden' : ''}>
+      {vietnamese && (
+        <div role="group" aria-label="Ngôn ngữ mô tả" className="mb-2 inline-flex rounded-lg border border-line p-0.5 text-[13px] font-semibold">
+          <button type="button" aria-pressed={!showOriginal} onClick={() => setShowOriginal(false)} className={`rounded-md px-2.5 py-1 ${showOriginal ? 'text-muted hover:text-ink' : 'bg-chip text-ink'}`}>Tiếng Việt (dịch máy)</button>
+          <button type="button" aria-pressed={showOriginal} onClick={() => setShowOriginal(true)} className={`rounded-md px-2.5 py-1 ${showOriginal ? 'bg-chip text-ink' : 'text-muted hover:text-ink'}`}>Bản gốc</button>
+        </div>
+      )}
+      <div lang={vietnamese && !showOriginal ? 'vi' : undefined} className={long && !expanded ? 'relative max-h-44 overflow-hidden' : ''}>
         {lines.map((raw, index) => {
           const line = raw.trim()
           if (!line) return <div key={index} className="h-3" />

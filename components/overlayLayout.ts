@@ -47,13 +47,36 @@ export const computePatchStyle = (
 // imageSize: kích thước gốc của ảnh (toạ độ overlay tính theo ảnh gốc).
 // displaySize: kích thước ảnh đang hiện trên màn hình.
 // Dùng chung cho chế độ từng trang (canvas) và chế độ cuộn dọc (mỗi trang một ảnh).
+type OverlayStyleOptions = { fontFamily?: string; fontScale?: number; fontWeight?: number; fitBubble?: boolean }
+const styleFontSize = (style: { fontSize?: string } | null) => (style?.fontSize ? Number.parseFloat(style.fontSize) : NaN)
+
+/**
+ * Đợt 12B: kiểu chữ cho cả trang. Các ô cùng `splitGroup` (một câu tách sang nhiều khung) lấy chung
+ * cỡ chữ nhỏ nhất trong nhóm, để hai nửa câu không lệch cỡ (ví dụ 18 px và 23 px).
+ */
+export function computeOverlayStyles(overlays: TranslationOverlay[], imageSize: Size, displaySize: Size, options?: OverlayStyleOptions) {
+  const styles = overlays.map((overlay) => computeOverlayStyle(overlay, imageSize, displaySize, options))
+  const groupMin = new Map<string, number>()
+  overlays.forEach((overlay, index) => {
+    const size = styleFontSize(styles[index])
+    if (!overlay.splitGroup || !Number.isFinite(size)) return
+    groupMin.set(overlay.splitGroup, Math.min(groupMin.get(overlay.splitGroup) ?? Infinity, size))
+  })
+  return overlays.map((overlay, index) => {
+    const target = overlay.splitGroup ? groupMin.get(overlay.splitGroup) : undefined
+    if (target === undefined || !(styleFontSize(styles[index]) > target + 0.25)) return styles[index]
+    // Không xếp được ở cỡ chung thì giữ kiểu riêng (không làm mất ô dịch).
+    return computeOverlayStyle(overlay, imageSize, displaySize, { ...options, maxFontSize: target }) ?? styles[index]
+  })
+}
+
 export const computeOverlayStyle = (
   overlay: TranslationOverlay,
   imageSize: Size,
   displaySize: Size,
   // Tùy chọn đọc (đợt 5D): phông và hệ số cỡ chữ. Bỏ trống = như cũ (chế độ từng trang dùng mặc định).
   // fitBubble (đợt 5H, chế độ cuộn dọc): có bubbleBox thì xếp chữ trong bong bóng.
-  options?: { fontFamily?: string; fontScale?: number; fontWeight?: number; fitBubble?: boolean },
+  options?: { fontFamily?: string; fontScale?: number; fontWeight?: number; fitBubble?: boolean; maxFontSize?: number },
 ) => {
   if (!imageSize.width || !imageSize.height || !displaySize.width || !displaySize.height) {
     return null
@@ -146,11 +169,11 @@ export const computeOverlayStyle = (
   if (options?.fitBubble && (overlay.bubbleBox || overlay.transparentBackground)) {
     const source = overlay.textBox ?? overlay
     const bubble = overlay.bubbleBox
-    const fontCap = bubble
+    const fontCap = Math.min(options?.maxFontSize ?? Infinity, bubble
       ? sourceFontSize > 0
         ? Math.min(displaySize.width * 0.08 * fontScale, Math.max(preferredFontSize * 1.5, minimumFontSize * 1.3))
         : Math.min(22 * fontScale, Math.max(preferredFontSize, minimumFontSize * 1.3))
-      : preferredFontSize
+      : preferredFontSize)
     const anchor = {
       left: source.x * scaleX,
       right: (source.x + source.width) * scaleX,
@@ -203,7 +226,7 @@ export const computeOverlayStyle = (
     return style
   }
 
-  let fontSize = preferredFontSize
+  let fontSize = Math.min(preferredFontSize, Math.max(minimumFontSize, options?.maxFontSize ?? Infinity))
   let measured = measureText(fontSize)
   while (fontSize > minimumFontSize && measured.height > availableHeight) {
     fontSize = Math.max(minimumFontSize, fontSize - 1)

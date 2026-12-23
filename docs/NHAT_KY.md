@@ -676,3 +676,13 @@ Lương góp ý (ảnh truyện 4 khung trên Vercel sau 8D): chữ dịch nhỏ
 - 11D: đối chiếu `order[rating]` của MangaDex với `rating.bayesian` trong /statistics: thứ tự trùng điểm Bayes, nên giữ nguyên.
 - 11E: sửa "Redora" ở trang Giới thiệu.
 - Lint: route.ts giữ 35 lỗi cũ (thêm kiểu `MangaDexItem` thay cho `any` ở phần mới). Sao lưu: `C:\LeDucLuong\_Luu_Tru_Ngoai\readora-11-2026-12-23T09-54-05\`.
+
+## 23/12/2026 – Đợt 12 · Việc nhỏ (mô tả, cỡ chữ, trang bìa, tìm tiếng Việt)
+
+- 12C: `isChapterCoverPage` (sfxFilter) bật `coverPage` khi trang có dòng "CHAPTER N" (hoặc 第N話, 제N화) và dòng ghi công tác giả/họa sĩ. KDT trang 2: từ 4 ô xuống 2 ô (chỉ còn 2 bong bóng thoại); đoạn giới thiệu và "NEW SERIALIZATION!!" bỏ qua với lý do `trang-bia`.
+- 12B: lần đo đầu không có tác dụng vì `createOverlayId` là UUID ngẫu nhiên và được gọi trong vòng lặp, mỗi phần nhận một mã khác. Sửa: tạo mã một lần trước vòng lặp. Sau sửa: trang 4 hai phần 23,9 / 23,9 px (trước 23,9 / 26,3), trang 27 18,3 / 18,3 px (trước 18,3 / 22,9). `splitGroup` được lưu trong cache trang, nên nâng `pc:v8` (bản dịch `tp:v3` không đổi).
+- 12A: KDT có mô tả tiếng Việt và nút chuyển bản gốc; local không Redis mất ~2–5 s lần đầu, tải sau khi trang đã hiện.
+- 12D: "chuyển sinh thành slime" → "reincarnated into slime" → tìm "reincarnated slime": 14 kết quả, 3 đầu là "That Time I Got Reincarnated as a Slime". "thợ rèn" → "blacksmith": 21 kết quả. "One Piece" không dịch: 29 kết quả như cũ. Lần đầu thử giữ kết quả tìm bằng từ gốc ở đầu danh sách thì ra truyện không liên quan ("Renako"), nên chỉ giữ khi tên chứa đủ từ khóa (bỏ dấu khi so).
+- Đối chứng: 4-koma 10 ô, webtoon 4/10/5/8 ô như trước; 0 đè, 0 tràn. tsc 0 lỗi; lint không thêm lỗi (route.ts giữ 35).
+- Lưu ý: dùng curl trong Git Bash gửi chữ có dấu bị hỏng mã ("chuy?n"); kiểm tra API tìm kiếm bằng Node fetch.
+- Sao lưu: `C:\LeDucLuong\_Luu_Tru_Ngoai\readora-12-2026-12-23T10-18-08\`.

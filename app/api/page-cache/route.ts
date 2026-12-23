@@ -67,6 +67,10 @@ const readPage = (body: Record<string, unknown>): CachedPage | null => {
       if (textBoxes.some((rect) => !rect)) return null;
       overlay.textBoxes = textBoxes as Rect[];
     }
+    if (raw.splitGroup !== undefined) {
+      if (typeof raw.splitGroup !== "string" || !/^[\w:.-]{1,96}$/.test(raw.splitGroup)) return null;
+      overlay.splitGroup = raw.splitGroup;
+    }
     result.push(overlay);
   }
   return { width, height, overlays: result };

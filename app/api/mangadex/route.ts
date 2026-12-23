@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { GENRES, genreBySlug } from '@/lib/genres'
 import { GENERIC_TAG_FACTOR, GENERIC_TAG_IDS, decodeSeeds, scoreCandidate, tagSimilarity } from '@/lib/recommend'
-import { cleanDescription, translateDescriptions } from '@/lib/viDescriptions'
+import { cleanDescription, translateDescriptions, translateSearchQuery } from '@/lib/viDescriptions'
 import { pickBaseline, readSnapshots, saveSnapshotOnce, trendingScore } from '@/lib/trending'
 import { getMany, isSharedStoreEnabled, setMany } from '@/lib/sharedStore'
 
@@ -181,6 +181,18 @@ export async function GET(request: NextRequest) {
       })
     }
 
+    // Đợt 12A: mô tả tiếng Việt cho trang chi tiết (tối đa ~1500 ký tự, giữ đoạn), tải sau khi trang hiện.
+    if (action === 'vi-description') {
+      const id = params.get('id') || ''
+      if (!/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ error: 'Thiếu manga id' }, { status: 400 })
+      const response = await fetchJsonWithRetry(`${API}/manga/${encodeURIComponent(id)}`)
+      const raw = response.data?.attributes?.description || {}
+      const source = typeof raw.en === 'string' ? raw.en : (Object.values(raw)[0] as string | undefined) || ''
+      const text = cleanDescription(source, 1500, true)
+      const translated = text ? (await translateDescriptions([{ id, text }]))[id] ?? null : null
+      return NextResponse.json({ description: translated }, { headers: publicCacheHeaders(translated || !text ? 86_400 : 60) })
+    }
+
     if (action === 'detail') {
       const id = params.get('id')
       if (!id) return NextResponse.json({ error: 'Thiếu manga id' }, { status: 400 })
@@ -240,7 +252,7 @@ export async function GET(request: NextRequest) {
       const response = await fetchJsonWithRetry(`${API}/manga?${search}`)
       return (response.data || []).map((item: any) => normalizeManga(item))
     }
-    const fetchPagedList = async (order: string, page: number, limit = 24, includeAllContentRatings = false, originalLanguages: string[] = [], extra: Array<[string, string]> = []) => {
+    const fetchPagedList = async (order: string, page: number, limit = 24, includeAllContentRatings = false, originalLanguages: string[] = [], extra: Array<[string, string]> = [], title = query) => {
       const search = new URLSearchParams({ limit: String(limit), offset: String(page * limit), 'includes[]': 'cover_art' })
       originalLanguages.forEach((language) => search.append('originalLanguage[]', language))
       extra.forEach(([key, value]) => search.append(key, value))
@@ -250,7 +262,7 @@ export async function GET(request: NextRequest) {
         search.append('contentRating[]', 'suggestive')
       }
       search.set('hasAvailableChapters', 'true')
-      if (query) search.set('title', query)
+      if (title) search.set('title', title)
       const response = await fetchJsonWithRetry(`${API}/manga?${search}`)
       const manga = (response.data || []).map((item: any) => normalizeManga(item))
       return { manga, total: typeof response.total === 'number' && response.total > 0 ? response.total : null, hasNextPage: manga.length === limit }
@@ -331,9 +343,32 @@ export async function GET(request: NextRequest) {
       const pageSize = 24
       // MangaDex chỉ cho offset + limit ≤ 10000.
       const maxPage = Math.floor(10000 / pageSize) - 1
-      const result = await fetchPagedList(order, Math.min(page, maxPage), pageSize, true, origins, extra)
+      // Đợt 12D: từ khóa tiếng Việt có dấu → dịch sang tiếng Anh, tìm theo bản dịch (chính) và từ gốc
+      // (bắt tên tiếng Việt có sẵn trên MangaDex); trang đầu đặt kết quả khớp từ gốc lên trước.
+      const translatedQuery = query ? await translateSearchQuery(query) : null
+      const safePage = Math.min(page, maxPage)
+      // MangaDex cần mọi từ có trong tên: bỏ từ nối của bản dịch máy ("reincarnated into slime" → 0 kết quả,
+      // "reincarnated slime" → "That Time I Got Reincarnated as a Slime").
+      const STOP = new Set(['a', 'an', 'the', 'of', 'to', 'into', 'in', 'on', 'at', 'as', 'for', 'with', 'and', 'is', 'are', 'be', 'becomes', 'become', 'became'])
+      const keywords = translatedQuery?.split(/\s+/u).filter((word) => !STOP.has(word.toLowerCase())).join(' ') || translatedQuery
+      const [result, originalHits] = await Promise.all([
+        fetchPagedList(order, safePage, pageSize, true, origins, extra, keywords || query),
+        translatedQuery && safePage === 0
+          ? fetchPagedList(order, 0, 6, true, origins, extra, query).catch(() => ({ manga: [], total: 0, hasNextPage: false }))
+          : Promise.resolve(null),
+      ])
+      // MangaDex tìm gần đúng nên từ gốc tiếng Việt hay khớp bừa ("thợ rèn" → "Renako"): chỉ giữ truyện
+      // có tên chứa đủ các từ của từ khóa (bỏ dấu khi so).
+      const fold = (value: string) => value.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/giu, 'd').toLowerCase()
+      const queryWords = fold(query).split(/\s+/u).filter(Boolean)
+      const exact = (originalHits?.manga ?? []).filter((item: { title: string }) => queryWords.every((word) => fold(item.title).includes(word)))
+      if (exact.length) {
+        const seen = new Set(exact.map((item: { id: string }) => item.id))
+        result.manga = [...exact, ...result.manga.filter((item: { id: string }) => !seen.has(item.id))]
+        result.total = (result.total ?? 0) + exact.length
+      }
       const pageCount = result.total ? Math.min(maxPage + 1, Math.max(1, Math.ceil(result.total / pageSize))) : 0
-      return NextResponse.json({ ...result, query, sort, page, pageSize, pageCount }, { headers: publicCacheHeaders(300) })
+      return NextResponse.json({ ...result, query, translatedQuery, sort, page, pageSize, pageCount }, { headers: publicCacheHeaders(300) })
     }
     if (action === 'category') {
       const categoryOrders: Record<string, string> = {

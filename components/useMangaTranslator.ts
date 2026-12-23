@@ -1,6 +1,6 @@
 "use client";
 
-import { computeOverlayStyle, computePatchStyle } from "@/components/overlayLayout";
+import { computeOverlayStyles, computePatchStyle } from "@/components/overlayLayout";
 import { sampleOverlayColors } from "@/components/overlayPaint";
 import { eraseTextPatch } from "@/components/textEraser";
 import { findBubbleInterior, sharesClosedBubble } from "@/components/bubbleFit";
@@ -3254,6 +3254,8 @@ export default function useMangaTranslator() {
           if (pieces.length > 1 && process.env.NODE_ENV !== 'production') {
             console.info('[Readora khung bậc thang]', JSON.stringify(pieces.map((piece) => piece.translatedText)));
           }
+          // Một mã cho cả câu (createOverlayId là UUID ngẫu nhiên: phải tạo trước vòng lặp).
+          const splitGroup = pieces.length > 1 ? createOverlayId(translateImage.id, wholeSegment.box) : undefined;
           for (const piece of pieces) {
           const { segment, translatedText } = piece;
           const sourceWidth =targetElement?.naturalWidth || imageRef.current?.naturalWidth || imageSize.width;
@@ -3380,6 +3382,7 @@ export default function useMangaTranslator() {
             })(),
             textBox: segment.textBox ?? segment.box,
             textBoxes: segment.textBoxes ?? [segment.textBox ?? segment.box],
+            ...(splitGroup ? { splitGroup } : {}),
           };
 
           // Ghi đè ngay sau khi từng vùng dịch xong, không chờ cả ảnh hoàn tất.
@@ -3833,8 +3836,12 @@ export default function useMangaTranslator() {
     }));
   };
 
-  const getOverlayStyle = (overlay: TranslationOverlay) =>
-    computeOverlayStyle(overlay, imageSize, displaySize, { fitBubble: true });
+  // Đợt 12B: ô thuộc một câu tách khung lấy cỡ chữ chung với các phần còn lại trên trang.
+  const getOverlayStyle = (overlay: TranslationOverlay) => {
+    const siblings = overlay.splitGroup ? currentOverlays.filter((other) => other.splitGroup === overlay.splitGroup) : [overlay];
+    const group = siblings.includes(overlay) ? siblings : [overlay];
+    return computeOverlayStyles(group, imageSize, displaySize, { fitBubble: true })[group.indexOf(overlay)];
+  };
   const getPatchStyle = (overlay: TranslationOverlay) =>
     computePatchStyle(overlay, imageSize, displaySize);
 

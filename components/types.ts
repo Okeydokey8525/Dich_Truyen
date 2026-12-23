@@ -5,6 +5,8 @@ export type UploadedImage = {
 
 export type TranslationOverlay = {
   id: string
+  /** Đợt 12B: các phần tách từ cùng một câu (khung bậc thang, 10F) dùng chung một cỡ chữ. */
+  splitGroup?: string
   x: number
   y: number
   width: number

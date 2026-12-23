@@ -367,6 +367,14 @@ export type NonDialogueContext = {
   coverPage?: boolean
 }
 
+// Đợt 12C: trang bìa chương kiểu bản dịch tiếng Anh: có dòng "CHAPTER 1" và dòng ghi công tác giả
+// ("ORIGINAL STORY BY …", "CHARACTER DESIGN BY …"). Cần đủ cả hai dấu hiệu để không nhận nhầm trang thoại.
+const CHAPTER_HEADING = /^\W*(?:chapter|ch\.|episode|ep\.)\s*\d+(?:\.\d+)?\W*$|^第\s*[0-9０-９一二三四五六七八九十百]+\s*[話话章]$|^제\s*\d+\s*화$/iu
+const AUTHOR_CREDIT = /\b(?:original\s+(?:story|work|author)|story|art(?:work)?|illustrat(?:ion|ed)|character\s+design(?:s|er)?|manga|written|drawn)\s+by\b|原作|作画|漫画|キャラクター(?:デザイン|原案)|원작|그림|글/iu
+export function isChapterCoverPage(texts: string[]): boolean {
+  return texts.some((text) => CHAPTER_HEADING.test(text.trim())) && texts.some((text) => AUTHOR_CREDIT.test(text))
+}
+
 /** Bối cảnh chung cho cả trang: trang chữ Latin hay không, cỡ chữ thoại thường. */
 export function buildNonDialogueContext(segments: SegmentLike[], source: CanvasImageSource | null, imageWidth: number, imageHeight: number): NonDialogueContext {
   const pageScript = dominantScript(segments.map((segment) => segment.text))
@@ -377,10 +385,10 @@ export function buildNonDialogueContext(segments: SegmentLike[], source: CanvasI
     pageScript,
     typicalThickness: median(segments.map(lineThickness)),
     // Tên truyện có thể bị Lens tách thành nhiều đoạn ngắn ("ドゥーフの", "最強拳力") → cộng dồn số chữ.
-    coverPage: imageWidth > 0 && segments.reduce((sum, segment) => {
+    coverPage: imageWidth > 0 && (segments.reduce((sum, segment) => {
       const letters = compact(segment.text).replace(/\p{N}/gu, '')
       return isForeignArtText(letters, pageScript) && lineThickness(segment) > imageWidth * 0.06 ? sum + letters.length : sum
-    }, 0) >= 5,
+    }, 0) >= 5 || isChapterCoverPage(segments.map((segment) => segment.text))),
   }
 }
 

@@ -48,6 +48,7 @@ export function saveCachedPage(
       backgroundTone: overlay.backgroundTone,
       textBox: overlay.textBox,
       textBoxes: overlay.textBoxes,
+      ...(overlay.splitGroup ? { splitGroup: overlay.splitGroup } : {}),
     })),
   }
   // keepalive: vẫn gửi được nếu người đọc chuyển chương ngay sau khi trang dịch xong.

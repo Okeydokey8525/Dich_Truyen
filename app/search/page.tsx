@@ -139,7 +139,7 @@ function SearchContent() {
   const page = Math.max(0, Number.parseInt(searchParams.get('page') || '0', 10) || 0)
   const active = Boolean(filters.q || countFilters(filters) || filters.sort)
   // Kết quả gắn với khóa yêu cầu (URL): khóa khác khóa hiện tại = đang tải, không cần setState trong effect.
-  const [response, setResponse] = useState<{ key: string; results: MangaCard[]; pageCount: number; total: number; error: string } | null>(null)
+  const [response, setResponse] = useState<{ key: string; results: MangaCard[]; pageCount: number; total: number; error: string; translatedQuery?: string | null } | null>(null)
   const current = response?.key === paramsKey ? response : null
   const loading = active && !current
   const results = current?.results ?? []
@@ -159,7 +159,7 @@ function SearchContent() {
       .then(async (result) => {
         const data = await result.json()
         if (!result.ok) throw new Error(data.error || 'Không tìm được truyện')
-        if (!cancelled) setResponse({ key: paramsKey, results: Array.isArray(data.manga) ? data.manga : [], pageCount: typeof data.pageCount === 'number' ? data.pageCount : 0, total: typeof data.total === 'number' ? data.total : 0, error: '' })
+        if (!cancelled) setResponse({ key: paramsKey, results: Array.isArray(data.manga) ? data.manga : [], pageCount: typeof data.pageCount === 'number' ? data.pageCount : 0, total: typeof data.total === 'number' ? data.total : 0, error: '', translatedQuery: typeof data.translatedQuery === 'string' ? data.translatedQuery : null })
       })
       .catch((reason) => {
         if (!cancelled) setResponse({ key: paramsKey, results: [], pageCount: 0, total: 0, error: reason instanceof Error ? reason.message : 'Không tìm được truyện' })
@@ -186,6 +186,9 @@ function SearchContent() {
               {filters.genres.length > 0 && <> · có {filters.genres.map(genreName).join(', ')}</>}
               {filters.exclude.length > 0 && <> · không có {filters.exclude.map(genreName).join(', ')}</>}
             </p>
+          )}
+          {active && !loading && !error && current?.translatedQuery && (
+            <p className="mt-1 text-sm text-muted">Đã tìm thêm bằng tiếng Anh: “<span className="text-ink-2">{current.translatedQuery}</span>” (dịch máy từ khóa của bạn).</p>
           )}
           {!active && <p className="text-ink-soft">Nhập tên truyện hoặc chọn bộ lọc rồi bấm “Tìm truyện”.</p>}
           {loading && <p className="text-ink-soft">Đang tìm...</p>}
