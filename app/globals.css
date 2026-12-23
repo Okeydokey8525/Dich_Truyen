@@ -108,12 +108,6 @@ select {
   scrollbar-width: thin;
 }
 
-/* The popular-new section is rendered as a hero; keep the old tile row hidden
-   while preserving its data source for the hero carousel. */
-.popular-new-section > :not(.popular-new-hero) {
-  display: none;
-}
-
 /* Keep the hero label out of the content flow so every cover/background uses
    the same title position, regardless of title length. */
 @media (min-width: 640px) {

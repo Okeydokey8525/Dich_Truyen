@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { ArrowRight, Bookmark, BookmarkCheck, Sparkles } from 'lucide-react'
+import { ArrowRight, BookOpen, Bookmark, BookmarkCheck, Sparkles, Star, Users } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import ReadoraHeader from './ReadoraHeaderWithSources'
 import ContinueReading from './ContinueReading'
@@ -223,7 +223,10 @@ function useRecommendSeeds() {
   }, [library])
 }
 
-type Recommendation = { key: string; mode: 'personal' | 'trending'; taste: string[]; manga: MangaCard[] }
+type Recommendation = { key: string; mode: 'personal' | 'trending'; basis?: 'growth' | 'follows'; taste: string[]; manga: MangaCard[] }
+// Đợt 11A/11B: mô tả tiếng Việt + lượt theo dõi/điểm cho khung nổi bật (tải sau, nhớ 24 giờ trên máy).
+type HeroExtra = { descriptions: Record<string, string>; stats: Record<string, { follows: number | null; rating: number | null }> }
+const HERO_CACHE_KEY = 'readora-hero-extra-v1'
 
 export function SectionTitle({ children, href }: { children: ReactNode; href?: string }) {
   return (
@@ -234,9 +237,38 @@ export function SectionTitle({ children, href }: { children: ReactNode; href?: s
   )
 }
 
-function PopularNewHero({ items }: { items: MangaCard[] }) {
+function HeroStats({ item, stats }: { item: MangaCard; stats?: { follows: number | null; rating: number | null } }) {
+  const library = useLibrary()
+  const followed = Boolean(library.follows[item.id])
+  const FollowIcon = followed ? BookmarkCheck : Bookmark
+  const rows: Array<{ icon: ReactNode; label: string; value: string }> = []
+  if (typeof stats?.rating === 'number') rows.push({ icon: <Star className="h-4 w-4 text-[#e0a100]" />, label: 'Điểm MangaDex', value: stats.rating.toLocaleString('vi-VN') })
+  if (typeof stats?.follows === 'number') rows.push({ icon: <Users className="h-4 w-4 text-accent-fg" />, label: 'Theo dõi', value: formatFollows(stats.follows) })
+  rows.push({ icon: <Sparkles className="h-4 w-4 text-accent-fg" />, label: 'Tình trạng', value: `${statusName(item.status)}${item.year ? ` · ${item.year}` : ''}` })
+  return (
+    <div className="hidden w-full self-center rounded-xl border border-line bg-surface/85 p-4 shadow-sm backdrop-blur lg:block">
+      <dl className="space-y-2.5">
+        {rows.map((row) => (
+          <div key={row.label} className="flex items-center gap-2.5 text-sm">
+            {row.icon}
+            <dt className="text-muted">{row.label}</dt>
+            <dd className="ml-auto font-bold text-ink">{row.value}</dd>
+          </div>
+        ))}
+      </dl>
+      <Link href={`/manga/${item.id}`} className="mt-4 flex items-center justify-center gap-2 rounded-lg bg-accent py-2.5 text-sm font-bold text-white hover:bg-accent-strong"><BookOpen className="h-4 w-4" />Đọc ngay</Link>
+      <button type="button" aria-pressed={followed} onClick={() => setFollow({ mangaId: item.id, title: item.title, cover: item.cover }, !followed)}
+        className={`mt-2 flex w-full items-center justify-center gap-2 rounded-lg border py-2.5 text-sm font-bold ${followed ? 'border-accent text-accent-fg' : 'border-line-strong text-ink-2 hover:border-accent hover:text-accent-fg'}`}>
+        <FollowIcon className="h-4 w-4" />{followed ? 'Đang theo dõi' : 'Theo dõi'}
+      </button>
+    </div>
+  )
+}
+
+function PopularNewHero({ items, extra }: { items: MangaCard[]; extra: HeroExtra | null }) {
   const [activeIndex, setActiveIndex] = useState(0)
   const active = items[activeIndex] ?? items[0]
+  const viDescription = active ? extra?.descriptions[active.id] : undefined
 
   useEffect(() => {
     if (items.length < 2) return
@@ -250,15 +282,16 @@ function PopularNewHero({ items }: { items: MangaCard[] }) {
       <div className="relative min-h-[320px] overflow-hidden sm:min-h-[340px]">
         {active.cover && <img src={active.cover} alt="" aria-hidden className="absolute inset-0 h-full w-full scale-110 object-cover opacity-10 blur-2xl" />}
         <div className="absolute inset-0 bg-gradient-to-r from-chip via-chip/90 to-chip/65" />
-        <div className="relative grid min-h-[320px] items-center gap-5 p-5 sm:min-h-[340px] sm:grid-cols-[180px_minmax(0,1fr)] sm:gap-7 sm:p-6">
+        <div className="relative grid min-h-[320px] items-center gap-5 p-5 sm:min-h-[340px] sm:grid-cols-[180px_minmax(0,1fr)] sm:gap-7 sm:p-6 lg:grid-cols-[180px_minmax(0,1fr)_240px]">
           <Link href={`/manga/${active.id}`} className="mx-auto block h-[220px] w-[155px] overflow-hidden rounded-xl border border-line shadow-md sm:h-[270px] sm:w-[190px]"><Cover item={active} priority /></Link>
           <div className="min-w-0">
             <p className="text-xs font-semibold uppercase tracking-[0.28em] text-accent-fg">Truyện mới nổi bật</p>
             <Link href={`/manga/${active.id}`} className="mt-3 block line-clamp-2 text-2xl font-bold leading-tight hover:text-accent-fg sm:text-4xl">{active.title}</Link>
             <div className="mt-3 flex max-h-14 flex-wrap gap-2 overflow-hidden">{active.tags.slice(0, 5).map((tag) => <span key={tag} className="rounded-md bg-chip px-2.5 py-1 text-xs font-semibold text-ink-2">{tag}</span>)}</div>
-            <p className="mt-4 line-clamp-3 max-w-2xl text-sm leading-6 text-ink-soft sm:text-base">{active.description || 'Khám phá những bộ truyện mới đang được quan tâm trên MangaDex.'}</p>
+            <p lang={viDescription ? 'vi' : undefined} title={viDescription ? 'Mô tả dịch máy từ MangaDex' : undefined} className="mt-4 line-clamp-3 max-w-2xl text-sm leading-6 text-ink-soft sm:text-base">{viDescription || active.description || 'Khám phá những bộ truyện mới đang được quan tâm trên MangaDex.'}</p>
             <p className="mt-4 text-sm italic text-muted">{active.author || 'MangaDex'}{active.year ? ` · ${active.year}` : ''}</p>
           </div>
+          <HeroStats item={active} stats={extra?.stats[active.id]} />
         </div>
         <div className="absolute bottom-4 right-5 flex items-center gap-2 sm:right-8">{items.slice(0, 8).map((item, index) => <button key={item.id} type="button" aria-label={`Xem truyện nổi bật ${index + 1}`} aria-current={index === activeIndex} onClick={() => setActiveIndex(index)} className={`h-2 rounded-full transition-all ${index === activeIndex ? 'w-8 bg-white' : 'w-2 bg-white/40 hover:bg-white/70'}`} />)}</div>
       </div>
@@ -332,6 +365,32 @@ export default function MangaDexHome() {
   const [retry, setRetry] = useState(0)
   const seeds = useRecommendSeeds()
   const [recommendation, setRecommendation] = useState<Recommendation | null>(null)
+  const [fetchedHero, setFetchedHero] = useState<{ ids: string; value: HeroExtra } | null>(null)
+  const heroIds = primary?.popularNew.slice(0, 10).map((item) => item.id).join(',') ?? ''
+  // heroIds chỉ có sau khi tải dữ liệu trên trình duyệt, nên đọc localStorage ở đây không lệch với HTML máy chủ.
+  const savedHero = useMemo(() => {
+    if (!heroIds) return null
+    try {
+      const saved = JSON.parse(localStorage.getItem(HERO_CACHE_KEY) || 'null') as { at: number; ids: string; value: HeroExtra } | null
+      return saved && saved.ids === heroIds ? saved : null
+    } catch { return null }
+  }, [heroIds])
+  const heroExtra = fetchedHero?.ids === heroIds ? fetchedHero.value : savedHero?.value ?? null
+
+  useEffect(() => {
+    // Bản nhớ quá 24 giờ thì vẫn hiện ngay, đồng thời tải lại lượt theo dõi/điểm mới.
+    if (!heroIds || (savedHero && Date.now() - savedHero.at < 24 * 60 * 60 * 1000)) return
+    const controller = new AbortController()
+    fetch(`/api/mangadex?action=hero-extra&ids=${heroIds}`, { signal: controller.signal, priority: 'low' })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((value: HeroExtra | null) => {
+        if (controller.signal.aborted || !value?.descriptions) return
+        setFetchedHero({ ids: heroIds, value })
+        try { localStorage.setItem(HERO_CACHE_KEY, JSON.stringify({ at: Date.now(), ids: heroIds, value })) } catch { /* đầy bộ nhớ */ }
+      })
+      .catch(() => undefined)
+    return () => controller.abort()
+  }, [heroIds, savedHero])
   const [showRecommendations, setShowRecommendations] = useState(false)
   const watchRecommendations = useCallback((node: HTMLElement | null) => {
     if (node) return observeCover(node, () => setShowRecommendations(true))
@@ -345,7 +404,7 @@ export default function MangaDexHome() {
     fetch(`/api/mangadex?${params}`, { signal: controller.signal, priority: 'low' })
       .then((response) => (response.ok ? response.json() : null))
       .then((value) => {
-        if (!controller.signal.aborted && value?.manga?.length) setRecommendation({ key: seeds, mode: value.mode, taste: value.taste ?? [], manga: value.manga })
+        if (!controller.signal.aborted && value?.manga?.length) setRecommendation({ key: seeds, mode: value.mode, basis: value.basis, taste: value.taste ?? [], manga: value.manga })
       })
       .catch(() => undefined)
     return () => controller.abort()
@@ -427,12 +486,8 @@ export default function MangaDexHome() {
 
         {error && <div className="mt-6 rounded-lg border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/40 p-4 text-sm text-red-800 dark:text-red-200">{error} <button type="button" onClick={() => setRetry((value) => value + 1)} className="ml-2 font-semibold underline">Thử lại</button></div>}
         {loading ? <div className="mt-6"><HomeSkeleton /></div> : primary && <>
-          {primary.popularNew.length > 0 && <section className="popular-new-section mt-6">
-            <PopularNewHero items={primary.popularNew} />
-            <SectionTitle>Truyện mới nổi bật</SectionTitle>
-            <div className="-mx-4 flex snap-x scroll-px-4 gap-3.5 overflow-x-auto px-4 pb-2 sm:-mx-8 sm:scroll-px-8 sm:px-8">
-              {primary.popularNew.map((item, index) => <div key={item.id} className="w-[140px] shrink-0 snap-start sm:w-[170px]"><MangaTile item={item} badge="Mới nổi bật" priority={index === 0} home /></div>)}
-            </div>
+          {primary.popularNew.length > 0 && <section aria-label="Truyện mới nổi bật" className="popular-new-section mt-6">
+            <PopularNewHero items={primary.popularNew} extra={heroExtra} />
           </section>}
 
           <div className="mt-8 grid gap-x-8 gap-y-10 xl:grid-cols-[minmax(0,1fr)_320px]">
@@ -452,7 +507,9 @@ export default function MangaDexHome() {
                   <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-accent-fg" />
                   {recommendation?.mode === 'personal'
                     ? <span>Chọn theo gu của bạn{recommendation.taste.length ? <>: <b className="font-semibold text-ink-2">{recommendation.taste.join(' · ')}</b></> : ''}. Tính từ truyện bạn theo dõi và đã đọc trên máy này, bỏ truyện bạn đã có.</span>
-                    : <span>Theo dõi nhiều nhất trong các truyện có chương mới 30 ngày qua. Đọc hoặc theo dõi vài truyện để nhận đề xuất theo gu.</span>}
+                    : recommendation?.basis === 'growth'
+                      ? <span>Tăng lượt theo dõi nhanh nhất trên MangaDex 1–3 ngày qua (truyện mới được ưu tiên). Đọc hoặc theo dõi vài truyện để nhận đề xuất theo gu.</span>
+                      : <span>Theo dõi nhiều nhất trong các truyện có chương mới 30 ngày qua. Đọc hoặc theo dõi vài truyện để nhận đề xuất theo gu.</span>}
                 </p>
                 <div className={GRID}>{(recommendation?.manga ?? extra?.recommended ?? []).slice(0, HOME_GRID_COUNT).map((item) => <MangaTile key={item.id} item={item} home />)}</div>
                 <MoreButton href="/titles/recommended">Xem thêm truyện nhiều người theo dõi</MoreButton>

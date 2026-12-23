@@ -134,6 +134,13 @@ Xem [kế hoạch và tiêu chí đo](KE_HOACH_DOT_10.md).
 - **10E** [x] Sửa lùi sau khi đo 10 trên bản thử: bubbleFit tìm lại được bong bóng chữ đậm (4-koma 9/11 ô, trước 3/11), cỡ chữ có sàn ~9 px và chọn hình bong bóng hoặc khung chữ nhật cho chữ to hơn (4-koma trung vị 16,3 → 19,6 px), xóa chữ trong bong bóng theo màu bong bóng, bỏ ghi chú TL/N và dòng tên truyện (kể cả tên nhóm dịch tự dịch lại). Không đổi khóa cache.
 - **10F** [x] Khung kể chuyện bậc thang (hai khung chữ nhật chồng nhau, mỗi khung một khối chữ lệch cột): vẫn dịch nguyên câu, rồi cắt bản dịch theo tỉ lệ chữ gốc và đặt mỗi phần vào đúng khối của nó. Trang 4 KDT hết tràn chữ, cỡ chữ 21,5 → 24–26 px. Cache trang lên `pc:v7` (bản dịch `tp:v3` giữ nguyên nên không tốn thêm lượt dịch).
 
+### Đợt 11 – Trang chủ và xếp hạng
+- **11A** [x] Mô tả truyện nổi bật bằng tiếng Việt: `action=hero-extra` tự lấy mô tả từ MangaDex, bỏ link/markdown, cắt ~300 ký tự, dịch Google, giữ Redis 30 ngày (`md:vi:v1:<id>:<sha1>`), CDN 1 giờ. Trình duyệt nhớ 24 giờ.
+- **11B** [x] Khung nổi bật: thêm cột phải (điểm, theo dõi, tình trạng, nút Đọc ngay / Theo dõi) từ màn hình ≥ 1024 px; bỏ hàng 10 thẻ trùng vốn bị CSS ẩn (trang chủ từ 40 xuống 30 thẻ).
+- **11C** [x] "Đang thịnh hành" theo mức tăng theo dõi: ảnh chụp số theo dõi mỗi ngày (`fl:v1:<ngày>`), điểm = theo dõi tăng mỗi ngày ÷ √(tuổi truyện theo ngày + 2), kết quả giữ 1 giờ (`tr:v1:list`). Cần Redis và ảnh chụp cũ ≥ 20 giờ; trước đó dùng cách xếp cũ.
+- **11D** [x] Không cần sửa: MangaDex đã xếp "đánh giá" theo điểm Bayes và web hiển thị điểm Bayes (đã đối chiếu 15 truyện đầu bảng).
+- **11E** [x] Trang Giới thiệu: "Redora" → "Readora" (6 chỗ).
+
 ### Đợt 6 – Máy xử lý việc nặng (chỉ khi số đo cho thấy cần)
 Oracle Always Free hoặc VPS, hàng đợi cho Chrome ẩn / OCR / model; Vercel vẫn lo phần web.
 Không dùng Codespaces hay nhiều tài khoản Vercel free làm server (hết quota nhanh, dễ vi phạm điều khoản).

@@ -667,3 +667,12 @@ Lương góp ý (ảnh truyện 4 khung trên Vercel sau 8D): chữ dịch nhỏ
 - Còn lại: hai phần của một câu có thể khác cỡ chữ (trang 27: 18 và 23 px); ô "Đó là tôi…" trang 1 còn vệt xám rất mờ và chữ hơi nhỏ so với chữ gốc; trang bìa (trang 2) vẫn dịch đoạn giới thiệu đè lên tranh.
 - Bản thử Vercel lần đầu vẫn trả ô gộp vì trang đã nằm trong `pc:v6`; nâng `PAGE_CACHE_VERSION` lên `v7`. Bộ nhớ dịch cả trang `tp:v3` không đổi (cùng chữ gửi đi) nên lượt quét lại không gọi thêm dịch.
 - Sao lưu: `C:\LeDucLuong\_Luu_Tru_Ngoai\readora-10f-2026-12-23T09-06-53\`.
+
+## 23/12/2026 – Đợt 11 · Trang chủ và xếp hạng
+
+- 11A: `/api/mangadex?action=hero-extra&ids=…` (tối đa 12 truyện) lấy mô tả gốc từ MangaDex ở máy chủ (không nhận chữ từ trình duyệt để route không thành máy dịch công khai), làm sạch bằng `cleanDescription` (`lib/viDescriptions.ts`), dịch `googleTranslate` 3 yêu cầu song song, lưu Redis 30 ngày. Đo local (không Redis): 10/10 mô tả đã dịch, 5,4 s lần đầu; tải sau khi trang đã hiện nên không làm chậm trang chủ. home-primary vẫn 17,4 KB.
+- 11B: cột phải khung nổi bật (≥ 1024 px) hiện điểm MangaDex, lượt theo dõi, tình trạng + nút Đọc ngay / Theo dõi; điện thoại giữ bố cục cũ. Bỏ hàng thẻ "Truyện mới nổi bật" bị CSS ẩn: số thẻ trên trang chủ 40 → 30, không lỗi console.
+- 11C: `lib/trending.ts`. Ứng viên = 100 truyện nhiều theo dõi có chương mới 30 ngày + 50 truyện tạo trong 60 ngày; thống kê gọi theo nhóm 100. Không có Redis thì trả ngay cách xếp cũ (local: recommend 5,5 s → 0,7 s). Ngày đầu chỉ chụp ảnh, từ ảnh chụp thứ hai (≥ 20 giờ) mới xếp theo mức tăng; API trả `basis: 'growth' | 'follows'` để trang chủ ghi đúng lời giải thích.
+- 11D: đối chiếu `order[rating]` của MangaDex với `rating.bayesian` trong /statistics: thứ tự trùng điểm Bayes, nên giữ nguyên.
+- 11E: sửa "Redora" ở trang Giới thiệu.
+- Lint: route.ts giữ 35 lỗi cũ (thêm kiểu `MangaDexItem` thay cho `any` ở phần mới). Sao lưu: `C:\LeDucLuong\_Luu_Tru_Ngoai\readora-11-2026-12-23T09-54-05\`.
